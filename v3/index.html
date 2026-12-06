@@ -51,10 +51,57 @@ html,body{margin:0;height:100%;background:#0d1630;color:#fff;font-family:ui-mono
 .toast{background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:6px;padding:5px 8px;font-size:11px;font-weight:800;box-shadow:0 2px 0 rgba(0,0,0,.4)}
 #err{position:fixed;inset:auto 10px 60px 10px;background:#fff;color:#900;padding:8px;font-size:12px;border-radius:6px}
 #err[hidden]{display:none}
+#rmode{position:fixed;right:10px;bottom:10px;z-index:8;background:#fff4dc;color:#7c2d12;border:2px solid #b45309;padding:3px 8px;font-size:11px;font-weight:800}#rmode[hidden]{display:none}
+#stage img.still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
 @media (max-width:600px){.brand small{display:none}#clock{margin-left:0}.btn{padding:5px 7px;font-size:11px}}
 .skip{position:fixed;left:8px;top:-60px;z-index:99;background:#fff;color:#123;padding:8px 12px;border-radius:6px;font:600 14px monospace}.skip:focus{top:8px}
 #botlist{left:12px;right:auto;top:64px;max-height:70vh;overflow:auto;width:220px}#botlist ul{list-style:none;margin:6px 0 0;padding:0}#botlist li{margin:4px 0}#botlist .btn{width:100%;text-align:left}
 .btn:focus-visible,#card .x:focus-visible,tr.row:focus-visible{outline:3px solid #ffd34d;outline-offset:2px}
+
+/* ---- Japanese pixel-art RPG toolbar (menu windows, bitmap font, hand cursor) ---- */
+@font-face{font-family:"DotGothic16";src:url(vendor/fonts/DotGothic16-latin.woff2) format("woff2");font-display:swap}
+:root{--px:"DotGothic16",ui-monospace,"SF Mono",Menlo,Consolas,monospace;--gold:#ffd34d;--hand:url(assets/ui/hand-cursor.png) 31 6,pointer}
+#hud{gap:6px;padding:6px 8px;align-items:flex-start}
+#hud .more{display:contents}
+.win{position:relative;border:8px solid transparent;border-image:url(assets/ui/frame2x.png) 8 / 8px stretch;border-radius:0;background:linear-gradient(180deg,#3047b0 0%,#1b2a7a 45%,#0e1752 100%);background-clip:padding-box;color:#fff;font-family:var(--px);font-weight:400;-webkit-font-smoothing:none;text-shadow:2px 2px 0 #070b22;image-rendering:pixelated}
+#hud .brand{padding:0 6px;font-size:16px;line-height:18px;letter-spacing:.06em;background:linear-gradient(180deg,#3047b0 0%,#1b2a7a 45%,#0e1752 100%);background-clip:padding-box;border-radius:0}
+#hud .brand small{font-size:12px;line-height:14px;opacity:.85;color:#cfe0ff;font-weight:400}
+#hud .grp{gap:0;padding:0 2px}
+#hud .btn,#back.btn{position:relative;background:none;border:0;border-radius:0;color:#fff;font:16px/18px var(--px);font-weight:400;text-shadow:2px 2px 0 #070b22;padding:6px 6px 6px 21px;min-height:34px;cursor:var(--hand);white-space:nowrap}
+#hud .btn::before,#back.btn::before{content:"";position:absolute;left:3px;top:50%;width:16px;height:11px;margin-top:-6px;background:url(assets/ui/hand.png) 0 0/16px 11px no-repeat;image-rendering:pixelated;opacity:0}
+#hud .btn:hover::before,#hud .btn:focus-visible::before,#back.btn:hover::before,#back.btn:focus-visible::before{opacity:1;animation:pxbob .5s steps(1) infinite}
+@keyframes pxbob{0%{transform:translateX(0)}50%{transform:translateX(2px)}}
+@media (prefers-reduced-motion:reduce){#hud .btn::before,#back.btn::before{animation:none!important}}
+#hud .btn.on{background:none;color:var(--gold)}
+#hud .btn.on::after{content:"";position:absolute;left:22px;right:8px;bottom:5px;height:2px;background:var(--gold);box-shadow:2px 2px 0 #070b22}
+#hud .btn:focus-visible,#back.btn:focus-visible{outline:2px dashed var(--gold);outline-offset:-4px}
+#hud .btn:active{transform:translateY(1px)}
+#hud .win.btn,#back.btn{background:linear-gradient(180deg,#3047b0 0%,#1b2a7a 45%,#0e1752 100%);background-clip:padding-box;border:8px solid transparent;border-image:url(assets/ui/frame2x.png) 8 / 8px stretch;padding:0 8px 0 22px;min-height:42px}
+#hud .livechip{display:flex;align-items:center;gap:2px}
+#hud .livechip .dot{width:10px;height:10px;outline-offset:0;box-shadow:2px 2px 0 #070b22}
+#menuT{display:none}
+#clock.win{margin-left:auto;padding:4px 8px;font-size:16px;line-height:18px;border-radius:0;background:linear-gradient(180deg,#3047b0 0%,#1b2a7a 45%,#0e1752 100%);background-clip:padding-box;border:8px solid transparent;border-image:url(assets/ui/frame2x.png) 8 / 8px stretch;font-weight:400}
+html,body,#stage,#labels .pill{cursor:default}
+#labels .pill,.panel button,.fbtn,#ops tr.row,#hist tr.row{cursor:var(--hand)}
+#hist table{width:100%;border-collapse:collapse;font-size:12px}#hist th,#hist td{text-align:left;padding:4px;border-bottom:1px dashed rgba(20,40,75,.25);vertical-align:top}#hist th{font-size:10px;color:var(--orange);text-transform:uppercase}#hist tr.row:hover,#hist tr.row:focus{background:rgba(239,91,48,.12);outline:none}
+#hist .filters .fbtn{min-height:26px}
+.legend{margin-top:8px;font-size:11px}.legend summary{font-weight:800;cursor:var(--hand)}.legend li{display:block;padding:3px 0}.legend b{margin-right:2px}
+@media (max-width:1600px){#hud .brand small{display:none}}
+.legkey{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;margin:6px 0 2px}.legkey span{white-space:nowrap}
+@media (max-width:760px){
+ #hud{gap:4px;padding:4px}
+ #menuT{display:block}
+ #hud .more{display:none}
+ #hud.open .more{display:flex;flex-direction:column;gap:4px;position:absolute;left:4px;top:58px;z-index:20;width:min(260px,calc(100% - 8px))}
+ #hud.open .more .grp{flex-wrap:wrap}
+ #hud.open .more .cmds{flex-direction:column}
+ #hud.open .more .cmds .btn{text-align:left}
+ #hud .brand{font-size:14px;letter-spacing:.02em}
+ #hud .btn{font-size:15px;padding:6px 6px 6px 20px}
+ #clock.win{font-size:14px;margin-left:auto}
+ #hud .win.btn{padding:0 6px 0 20px}
+}
+@media (max-width:420px){#hud .brand{display:none}#hud .livechip{max-width:44vw;overflow:hidden}}
 </style>
 </head>
 <body>
@@ -62,23 +109,31 @@ html,body{margin:0;height:100%;background:#0d1630;color:#fff;font-family:ui-mono
 <div id="stage" role="img" aria-label="Club Office village: an animated isometric map of the bots' office campus. Use the Bots list to visit a bot. Keys: arrows pan, plus and minus zoom, B bot list, Esc close."></div>
 <div id="labels"></div>
 <div id="hud" role="toolbar" aria-label="Village controls">
- <div class="brand">CLUB OFFICE V3<small>Work Smarter Club · the bots’ own looks</small></div>
- <div class="grp" id="tod" role="group" aria-label="Time of day"><button class="btn on" data-t="auto">Auto</button><button class="btn" data-t="day">Day</button><button class="btn" data-t="sunset">Sunset</button><button class="btn" data-t="night">Night</button></div>
- <button class="btn" id="bBots" aria-expanded="false" aria-controls="botlist" title="List of bots (B)">Bots</button>
- <button class="btn" id="wx" title="Simulated weather">Weather: auto</button>
- <button class="btn" id="bOps" aria-expanded="false" aria-controls="ops">Ops view</button>
- <button class="btn livechip" id="live" aria-label="Live status">no live data</button>
- <button class="btn" id="snd" aria-pressed="false" title="Generated lo-fi music and nature sounds (off by default)">Sound: off</button>
- <div class="grp"><button class="btn" id="zOut" aria-label="Zoom out">-</button><button class="btn" id="zIn" aria-label="Zoom in">+</button></div>
- <div id="clock" aria-live="off">--:--</div>
+ <div class="brand win">CLUB OFFICE V3<small>Work Smarter Club · the bots’ own looks</small></div>
+ <button class="btn win" id="menuT" aria-expanded="false" aria-controls="hudMore" title="Show the village menu">Menu</button>
+ <div class="more" id="hudMore">
+  <div class="grp win" id="tod" role="group" aria-label="Time of day"><button class="btn on" data-t="auto">Auto</button><button class="btn" data-t="day">Day</button><button class="btn" data-t="sunset">Sunset</button><button class="btn" data-t="night">Night</button></div>
+  <div class="grp win cmds" role="group" aria-label="Village menu">
+   <button class="btn" id="bBots" aria-expanded="false" aria-controls="botlist" title="List of bots (B)">Bots</button>
+   <button class="btn" id="bHist" aria-expanded="false" aria-controls="hist" title="Recent activity and completed tasks (H)">History</button>
+   <button class="btn" id="bOps" aria-expanded="false" aria-controls="ops">Ops view</button>
+   <button class="btn" id="wx" title="Simulated weather">Weather: auto</button>
+   <button class="btn" id="snd" aria-pressed="false" title="Generated lo-fi music and nature sounds (off by default)">Sound: off</button>
+  </div>
+  <div class="grp win" role="group" aria-label="Zoom"><button class="btn" id="zOut" aria-label="Zoom out">-</button><button class="btn" id="zIn" aria-label="Zoom in">+</button></div>
+ </div>
+ <button class="btn win livechip" id="live" aria-label="Live status">no live data</button>
+ <div id="clock" class="win" aria-live="off">--:--</div>
 </div>
-<button class="btn" id="back" hidden>Back to campus</button>
+<button class="btn win" id="back" hidden>Back to campus</button>
 <div class="panel" id="card" role="dialog" aria-label="Details" hidden></div>
 <div class="panel" id="botlist" role="dialog" aria-label="Bots in the village" hidden></div>
 <div class="panel" id="ops" role="region" aria-label="Ops view" hidden></div>
+<div class="panel" id="hist" role="region" aria-label="History: recent activity and completed tasks" hidden></div>
 <div id="notice" hidden></div>
 <div id="toasts" aria-live="polite"></div>
 <div id="err" hidden></div>
+<div id="rmode" role="status" hidden></div>
 <script src="vendor/pixi.min.js"></script>
 <script src="js/ops.js"></script>
 <script src="js/game.js"></script>

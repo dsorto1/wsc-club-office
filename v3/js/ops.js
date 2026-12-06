@@ -9,6 +9,9 @@ var NAMEOF={};ROSTER.forEach(function(r){NAMEOF[r[0]]=r[1];ALIAS[r[1].toLowerCas
 var STATES=["working","available","queued","waiting","blocked","offline","unknown","stale"];
 var LABEL={working:"working",available:"available",queued:"queued",waiting:"waiting",blocked:"needs help",offline:"offline",unknown:"no data",stale:"stale data"};
 var STALE_MS=20000;
+/* Freshness rules (shown in the legend). Ages come from each bot's own timestamp if the file has one, otherwise the file's "updated" time. */
+var WORK_FRESH_MS=2*3600e3,AVAIL_FRESH_MS=12*3600e3,ACTIVE_OFF_MS=24*3600e3,SYNC_LATE_MS=90*60e3;
+var RULES=[["working","Reported working (or needs help / queued / waiting) in the last 2 hours."],["available","Reported free or idle in the last 12 hours."],["stale","Reported working, but more than 2 hours ago, so it can't be confirmed. Also used for everyone if the page can't reach status.json for 20 seconds."],["offline","Reported offline, not listed in status.json, or no report for over 12 hours (24 hours if it was working)."]];
 function clean(s,n){s=String(s==null?"":s).replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim();
  /* never surface anything that looks like a secret or an internal prompt */
  if(/(sk-[A-Za-z0-9]{8,}|api[_-]?key|password|passwd|secret|token\s*[:=]|bearer\s+[a-z0-9]|system prompt|BEGIN [A-Z ]*PRIVATE KEY)/i.test(s))return"(hidden)";
@@ -21,8 +24,8 @@ function classify(raw){var s=String(raw==null?"":raw).toLowerCase().trim().repla
  if(/^(waiting|waiting on input|awaiting)$/.test(s))return"waiting";
  if(/^(available|idle|sleeping|asleep|off|off duty|resting|done|standby|paused)$/.test(s))return"available";
  return"unknown";}
-var B={};ROSTER.forEach(function(r){B[r[0]]={id:r[0],name:r[1],st:"unknown",task:"",raw:"",seen:false};});
-var listeners=[],lastOk=0,lastData=null,first=true;
+var B={};ROSTER.forEach(function(r){B[r[0]]={id:r[0],name:r[1],st:"unknown",task:"",raw:"",seen:false,rep:"unknown",why:"",at:0,note:""};});
+var listeners=[],lastOk=0,lastData=null,first=true,SRV=null,srvOk=0;
 var HK="clubOffice.v3.history",SK="clubOffice.v3.seenDone",CK="clubOffice.v3.current",FK="clubOffice.v3.feed";
 function ls(k){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v&&typeof v==="object"?v:{};}catch(e){return{};}}
 function lss(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
@@ -31,21 +34,23 @@ function feedAdd(e){FEED.unshift(e);FEED=FEED.slice(0,40);lss(FK,{l:FEED});}
 function emit(ev){listeners.forEach(function(f){try{f(ev);}catch(e){}});}
 function apply(d){
  if(!d||typeof d!=="object"||!Array.isArray(d.bots))throw new Error("bad shape");
- var nw={};d.bots.slice(0,50).forEach(function(e){if(!e||typeof e!=="object")return;var id=typeof e.id==="string"?ALIAS[e.id.trim().toLowerCase()]:null;if(!id&&typeof e.name==="string")id=ALIAS[e.name.trim().toLowerCase()];if(!id||nw[id])return;nw[id]={st:classify(e.state),task:clean(e.task,80),raw:clean(e.state,24)};});
- var now=Date.now();
- Object.keys(B).forEach(function(id){var b=B[id],n=nw[id];var was=b.st;
-  if(!n){b.st="unknown";b.task="";b.seen=false;}else{b.st=n.st;b.task=n.st==="working"||n.st==="blocked"||n.st==="queued"||n.st==="waiting"?n.task:"";b.seen=true;}
-  if(b.st==="working"){if(!CUR[id]||CUR[id].task!==b.task)CUR[id]={task:b.task,start:now};}
-  else if(CUR[id]&&was==="working"&&(b.st==="available")){ /* verified completion: working -> available, observed live */
+ var nw={};d.bots.slice(0,50).forEach(function(e){if(!e||typeof e!=="object")return;var id=typeof e.id==="string"?ALIAS[e.id.trim().toLowerCase()]:null;if(!id&&typeof e.name==="string")id=ALIAS[e.name.trim().toLowerCase()];if(!id||nw[id])return;nw[id]={st:classify(e.state),task:clean(e.task,80),raw:clean(e.state,24),at:tsParse(e.updated||e.since||e.last_seen||e.ts)};});
+ var now=Date.now(),fileAt=tsParse(d.updated);
+ Object.keys(B).forEach(function(id){var b=B[id],n=nw[id];var was=b.st,wasRep=b.rep;
+  if(!n){b.rep="missing";b.task="";b.seen=false;b.at=0;}else{b.rep=n.st;b.task=ACTIVE(n.st)?n.task:"";b.seen=true;b.at=Math.min(now,n.at||fileAt||0);}
+  fresh(b,now);
+  if(b.rep==="working"){if(!CUR[id]||CUR[id].task!==b.task)CUR[id]={task:b.task,start:now};}
+  else if(CUR[id]&&wasRep==="working"&&(b.rep==="available")){ /* verified completion: reported working -> reported available, observed live */
    var key=id+"|"+CUR[id].task+"|"+CUR[id].start;
    if(!SEEN[key]){SEEN[key]=now;var L=Array.isArray(HIST[id])?HIST[id]:[];L.unshift({task:CUR[id].task||"a job",end:now});HIST[id]=L.slice(0,8);if(!first)emit({type:"done",id:id,task:CUR[id].task});}
    delete CUR[id];}
-  else if(CUR[id]&&b.st!=="working"&&b.st!=="blocked"&&b.st!=="unknown"){delete CUR[id];}
+  else if(CUR[id]&&b.rep!=="working"&&b.rep!=="blocked"&&b.rep!=="unknown"&&b.rep!=="missing"){delete CUR[id];}
   if(!first&&was!==b.st){feedAdd({id:id,from:was,to:b.st,task:b.task,t:now});emit({type:"state",id:id,from:was,to:b.st,task:b.task});}});
  var ks=Object.keys(SEEN);if(ks.length>200){ks.sort(function(a,b){return SEEN[a]-SEEN[b];});ks.slice(0,ks.length-200).forEach(function(k){delete SEEN[k];});}
  lss(HK,HIST);lss(SK,SEEN);lss(CK,CUR);
- lastData={updated:clean(d.updated,40),note:clean(d.note,160)};first=false;emit({type:"update"});}
-function markStale(){var stale=lastOk&&Date.now()-lastOk>STALE_MS;if(stale){Object.keys(B).forEach(function(id){if(B[id].st!=="stale"){B[id].prev=B[id].st;}B[id].st="stale";});emit({type:"update"});}
+ if(!first)setTimeout(renderHist,0);
+ lastData={updated:clean(d.updated,40),note:clean(d.note,160),checked:tsParse(d.checked),fileAt:fileAt};first=false;emit({type:"update"});}
+function markStale(){var stale=lastOk&&Date.now()-lastOk>STALE_MS;if(stale){Object.keys(B).forEach(function(id){if(B[id].st!=="stale"){B[id].prev=B[id].st;}B[id].st="stale";B[id].why="feed";B[id].note="The page can't reach status.json right now; showing the last known data as stale.";});emit({type:"update"});}
  var n=$("notice");n.textContent=lastOk?"Status feed paused - showing last known data as stale":"Status feed unavailable - all bots shown as no data";n.hidden=false;}
 function poll(){var p;try{p=fetch("../status.json?t="+Date.now(),{cache:"no-store"});}catch(e){p=Promise.reject(e);}
  p.then(function(r){if(!r.ok)throw new Error("http "+r.status);return r.json();}).then(function(d){apply(d);lastOk=Date.now();$("notice").hidden=true;render();})
@@ -54,6 +59,16 @@ function poll(){var p;try{p=fetch("../status.json?t="+Date.now(),{cache:"no-stor
 function etParse(str){var m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/.exec(String(str||""));if(!m)return null;
  var guess=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]);try{var p=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",hour12:false,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).formatToParts(new Date(guess)),o={};p.forEach(function(x){o[x.type]=x.value;});
  var asET=Date.UTC(+o.year,+o.month-1,+o.day,+o.hour%24,+o.minute);return guess+(guess-asET);}catch(e){return null;}}
+/* ISO-8601 (with zone) or "YYYY-MM-DD HH:MM ET" -> ms */
+function tsParse(v){if(v==null||v==="")return 0;if(typeof v==="number")return v>1e12?v:v*1000;v=String(v).trim();if(/ET$|^\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}$/.test(v))return etParse(v)||0;var t=Date.parse(v);return isNaN(t)?0:t;}
+function ACTIVE(st){return st==="working"||st==="blocked"||st==="queued"||st==="waiting";}
+/* derive the shown state from the reported state + how old the report is */
+function fresh(b,now){var age=b.at?now-b.at:Infinity,r=b.rep,when=b.at?ago(b.at):"never";
+ if(r==="missing"){b.st="offline";b.why="missing";b.note="Not listed in status.json, so shown as offline.";return;}
+ if(r==="unknown"){b.st="unknown";b.why="unknown";b.note="status.json has a state this page doesn't recognise ("+(b.raw||"blank")+").";return;}
+ if(r==="offline"){b.st="offline";b.why="reported";b.note="Reported offline ("+when+").";return;}
+ if(ACTIVE(r)){if(age<=WORK_FRESH_MS){b.st=r;b.why="fresh";b.note="Last report "+when+".";}else if(age<=ACTIVE_OFF_MS){b.st="stale";b.why="aged";b.note="Last reported "+LABEL[r]+" "+when+"; not confirmed since, so shown as stale.";}else{b.st="offline";b.why="aged";b.note="Last reported "+LABEL[r]+" "+when+"; no report for over a day, so shown as offline.";}return;}
+ if(age<=AVAIL_FRESH_MS){b.st="available";b.why="fresh";b.note="Last report "+when+".";}else{b.st="offline";b.why="aged";b.note="Last reported available "+when+"; no report for over 12 hours, so shown as offline.";}}
 function ago(ms){var m=Math.max(0,Math.round((Date.now()-ms)/60000));if(m<1)return"just now";if(m<60)return m+" min ago";var h=Math.floor(m/60);if(h<48)return h+" h "+(m%60)+" min ago";return Math.floor(h/24)+" days ago";}
 function fileAge(){var t=lastData&&etParse(lastData.updated);return t?{ms:t,ago:ago(t),old:Date.now()-t>864e5}:null;}
 function counts(){var c={};STATES.forEach(function(k){c[k]=0;});Object.keys(B).forEach(function(id){c[B[id].st]++;});return c;}
@@ -65,16 +80,63 @@ function keep(st){if(FILTER==="all")return true;if(FILTER==="working")return st=
 function render(){chip();var P=$("ops");if(P.hidden)return;P.innerHTML="";var x=el("button","x",P,"X");x.onclick=function(){P.hidden=true;$("bOps").classList.remove("on");};
  el("h3","",P,"Ops view");var fa=fileAge();el("div","mut",P,"Live from status.json"+(lastData&&lastData.updated?" \u00b7 file updated "+lastData.updated+(fa?" ("+fa.ago+")":""):"")+(lastOk?" \u00b7 read "+fmt(lastOk):" \u00b7 not read yet"));
  if(fa&&fa.old)el("div","warn",P,"The status file has not changed for over a day, so states may be out of date.");
- var c=counts(),fb=el("div","filters",P);[["all","All "+ROSTER.length],["working","Working "+c.working],["blocked","Needs help "+c.blocked],["waiting","Waiting / queued "+(c.waiting+c.queued)],["quiet","Available / no data "+(c.available+c.offline+c.unknown+c.stale)]].forEach(function(f){var b=el("button","fbtn"+(FILTER===f[0]?" on":""),fb,f[1]);b.setAttribute("aria-pressed",FILTER===f[0]?"true":"false");b.onclick=function(){FILTER=f[0];render();};});
- var t=el("table","",P),h=el("tr","",el("thead","",t));["Bot","State","Job (as reported)"].forEach(function(s){el("th","",h,s);});var tb=el("tbody","",t);
- ROSTER.forEach(function(r){var b=B[r[0]];if(!keep(b.st))return;var tr=el("tr","row",tb),td=el("td","",tr);tr.tabIndex=0;tr.title="Show "+b.name+" in the village";tr.onclick=tr.onkeydown=function(ev){if(ev.type==="keydown"&&ev.key!=="Enter"&&ev.key!==" ")return;if(window.V3&&V3.focusBot){P.hidden=true;$("bOps").classList.remove("on");V3.focusBot(r[0]);}};el("span","dot "+b.st,td);td.appendChild(document.createTextNode(b.name));el("td","",tr,LABEL[b.st]);el("td","",tr,b.task||(b.st==="unknown"?"not in status.json":"-"));});
- if(!tb.children.length){var er=el("tr","",tb);var ed=el("td","",er,"No bots in this group right now.");ed.colSpan=3;}
- el("h4","",P,"Activity (observed live in this browser)");var fu=el("ul","",P);if(!FEED.length)el("li","",fu,"No changes seen yet. Changes appear here as status.json updates.");FEED.slice(0,10).forEach(function(f){el("li","",fu,fmt(f.t)+" \u00b7 "+(NAMEOF[f.id]||f.id)+": "+(LABEL[f.from]||f.from)+" \u2192 "+(LABEL[f.to]||f.to)+(f.task&&(f.to==="working"||f.to==="blocked")?" ("+clean(f.task,60)+")":""));});
- el("h4","",P,"Recently completed (this browser)");var ul=el("ul","",P),all=[];Object.keys(HIST).forEach(function(id){(Array.isArray(HIST[id])?HIST[id]:[]).forEach(function(j){all.push({n:NAMEOF[id]||id,t:clean(j.task,80),e:j.end});});});all.sort(function(a,b){return b.e-a.e;});
- if(!all.length)el("li","",ul,"None observed yet.");all.slice(0,8).forEach(function(j){el("li","",ul,j.n+": "+j.t+" \u00b7 "+fmt(j.e));});
+ var sl=syncLate();if(sl)el("div","warn",P,sl);
+ legend(P);var c=counts(),fb=el("div","filters",P);[["all","All "+ROSTER.length],["working","Working "+c.working],["blocked","Needs help "+c.blocked],["waiting","Waiting / queued "+(c.waiting+c.queued)],["quiet","Available / offline "+(c.available+c.offline+c.unknown+c.stale)]].forEach(function(f){var b=el("button","fbtn"+(FILTER===f[0]?" on":""),fb,f[1]);b.setAttribute("aria-pressed",FILTER===f[0]?"true":"false");b.onclick=function(){FILTER=f[0];render();};});
+ var t=el("table","",P),h=el("tr","",el("thead","",t));["Bot","State","Job (as reported)","Last report"].forEach(function(s){el("th","",h,s);});var tb=el("tbody","",t);
+ ROSTER.forEach(function(r){var b=B[r[0]];if(!keep(b.st))return;var tr=el("tr","row",tb),td=el("td","",tr);tr.tabIndex=0;tr.title="Show "+b.name+" in the village";tr.onclick=tr.onkeydown=function(ev){if(ev.type==="keydown"&&ev.key!=="Enter"&&ev.key!==" ")return;if(window.V3&&V3.focusBot){P.hidden=true;$("bOps").classList.remove("on");V3.focusBot(r[0]);}};el("span","dot "+b.st,td);td.appendChild(document.createTextNode(b.name));el("td","",tr,LABEL[b.st]);el("td","",tr,b.task||(b.why==="missing"?"not in status.json":b.st==="unknown"?"unrecognised state":"-"));el("td","mut",tr,b.at?ago(b.at):"-");tr.title=b.note||tr.title;});
+ if(!tb.children.length){var er=el("tr","",tb);var ed=el("td","",er,"No bots in this group right now.");ed.colSpan=4;}
+
+ el("h4","",P,"Recent activity");var fu=el("ul","",P),ev=activity(10);if(!ev.length)el("li","",fu,"No changes recorded yet. Changes appear here as status.json updates.");ev.forEach(function(f){actLi(fu,f);});
+ el("h4","",P,"Recently completed");var ul=el("ul","",P),all=completed(null);
+ if(!all.length)el("li","",ul,"None recorded yet.");all.slice(0,8).forEach(function(j){var li=el("li","",ul,(NAMEOF[j.id]||j.id)+": "+j.task+" \u00b7 "+when(j.end));el("span","tag"+(j.src==="local"?" sim":""),li,j.src==="sync"?"recorded":"this browser");});
+ el("div","mut",P,"Open History for every bot.");
  if(lastData&&lastData.note)el("div","mut",P,"Note from file: "+lastData.note);}
-function toggleOps(){var P=$("ops");P.hidden=!P.hidden;$("bOps").classList.toggle("on",!P.hidden);$("bOps").setAttribute("aria-expanded",P.hidden?"false":"true");if(!P.hidden){$("card").hidden=true;render();}}
+function syncLate(){var c=lastData&&lastData.checked;if(!c)return"";var a=Date.now()-c;return a>SYNC_LATE_MS?"The public status sync last checked in "+ago(c)+", so this page may be behind.":"";}
+function when(ms){var d=Date.now()-ms;return d<864e5?fmt(ms):fmtDay(ms);}
+function fmtDay(ms){try{return new Date(ms).toLocaleString("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+" ET";}catch(e){return"";}}
+var LEGOPEN=false;
+function legend(P){var k=el("div","legkey",P);[["working","working \u2264 2 h"],["available","available \u2264 12 h"],["stale","stale"],["offline","offline"]].forEach(function(r){var s=el("span","",k);el("span","dot "+r[0],s);s.appendChild(document.createTextNode(r[1]));});
+ var d=el("details","legend",P);d.open=LEGOPEN;d.addEventListener("toggle",function(){LEGOPEN=d.open;});el("summary","",d,"Status legend and freshness rules");var u=el("ul","",d);RULES.forEach(function(r){var li=el("li","",u);el("span","dot "+r[0],li);el("b","",li,LABEL[r[0]]+": ");li.appendChild(document.createTextNode(r[1]));});
+ var li=el("li","",u);el("span","dot unknown",li);el("b","",li,LABEL.unknown+": ");li.appendChild(document.createTextNode("status.json has a state this page doesn't recognise."));
+ el("div","mut",d,"Ages use each bot's own timestamp when status.json has one, otherwise the file's \"updated\" time. The page checks status.json every 4 seconds.");}
+/* server history (history.json, written by the public sync from status changes) */
+function loadHist(){var p;try{p=fetch("../history.json?t="+Date.now(),{cache:"no-store"});}catch(e){p=Promise.reject(e);}
+ p.then(function(r){if(!r.ok)throw new Error("http "+r.status);return r.json();}).then(function(d){if(!d||typeof d!=="object")throw new Error("bad");var ev=[],dn=[];
+  (Array.isArray(d.events)?d.events:[]).slice(0,400).forEach(function(e){var id=e&&typeof e.id==="string"?ALIAS[e.id.toLowerCase()]:null,t=e&&tsParse(e.t);if(!id||!t)return;ev.push({id:id,from:classify(e.from)==="unknown"&&e.from==="missing"?"missing":classify(e.from),to:e.to==="missing"?"missing":classify(e.to),task:clean(e.task,80),t:t,src:"sync"});});
+  (Array.isArray(d.done)?d.done:[]).slice(0,400).forEach(function(e){var id=e&&typeof e.id==="string"?ALIAS[e.id.toLowerCase()]:null,t=e&&tsParse(e.t);if(!id||!t)return;dn.push({id:id,task:clean(e.task,80)||"a job",end:t,src:"sync"});});
+  SRV={events:ev,done:dn,started:tsParse(d.started),generated:tsParse(d.generated)};srvOk=Date.now();emit({type:"history"});render();renderHist();}).catch(function(){});}
+function activity(n,id){var L=[];if(SRV)SRV.events.forEach(function(e){if(!id||e.id===id)L.push(e);});
+ FEED.forEach(function(f){if(id&&f.id!==id)return;var dup=L.some(function(e){return e.src==="sync"&&e.id===f.id&&e.to===f.to&&Math.abs(e.t-f.t)<20*60e3;});if(!dup)L.push({id:f.id,from:f.from,to:f.to,task:f.task,t:f.t,src:"local"});});
+ L.sort(function(a,b){return b.t-a.t;});return n?L.slice(0,n):L;}
+function completed(id){var L=[];if(SRV)SRV.done.forEach(function(e){if(!id||e.id===id)L.push(e);});
+ Object.keys(HIST).forEach(function(k){if(id&&k!==id)return;(Array.isArray(HIST[k])?HIST[k]:[]).forEach(function(j){var t=clean(j.task,80)||"a job";var dup=L.some(function(e){return e.src==="sync"&&e.id===k&&e.task===t&&Math.abs(e.end-j.end)<20*60e3;});if(!dup)L.push({id:k,task:t,end:j.end,src:"local"});});});
+ L.sort(function(a,b){return b.end-a.end;});return L;}
+function lab(s){return s==="missing"?"not listed":(LABEL[s]||s);}
+function actLi(u,f){var li=el("li","",u,when(f.t)+" \u00b7 "+(NAMEOF[f.id]||f.id)+": "+lab(f.from)+" \u2192 "+lab(f.to)+(f.task&&ACTIVE(f.to)?" ("+clean(f.task,60)+")":""));el("span","tag"+(f.src==="local"?" sim":""),li,f.src==="sync"?"recorded":"this browser");return li;}
+function renderHist(){var P=$("hist");if(!P||P.hidden)return;P.innerHTML="";var x=el("button","x",P,"X");x.setAttribute("aria-label","Close history");x.onclick=function(){toggleHist(false);};
+ el("h3","",P,"History");el("div","mut",P,SRV?"Recorded by the public status sync"+(SRV.started?" since "+fmtDay(SRV.started):"")+", plus changes seen in this browser. Kept across page loads.":"Shared history file not available yet; showing changes seen in this browser (kept across page loads).");
+ var sel=el("div","filters",P);[["all","All bots"]].concat(ROSTER.map(function(r){return[r[0],r[1]];})).forEach(function(f){var b=el("button","fbtn"+(HFILTER===f[0]?" on":""),sel,f[1]);b.setAttribute("aria-pressed",HFILTER===f[0]?"true":"false");b.onclick=function(){HFILTER=f[0];renderHist();};});
+ var ids=HFILTER==="all"?ROSTER.map(function(r){return r[0];}):[HFILTER];
+ if(HFILTER==="all"){el("h4","",P,"Completed tasks by bot");var t=el("table","",P),h=el("tr","",el("thead","",t));["Bot","Now","Done","Last completed"].forEach(function(s){el("th","",h,s);});var tb=el("tbody","",t);
+  ids.forEach(function(id){var b=B[id],C=completed(id),tr=el("tr","row",tb),td=el("td","",tr);tr.tabIndex=0;el("span","dot "+b.st,td);td.appendChild(document.createTextNode(b.name));el("td","",tr,LABEL[b.st]);el("td","",tr,String(C.length));el("td","",tr,C.length?C[0].task+" \u00b7 "+when(C[0].end):"-");tr.onclick=tr.onkeydown=function(ev){if(ev.type==="keydown"&&ev.key!=="Enter"&&ev.key!==" ")return;HFILTER=id;renderHist();};});
+  el("h4","",P,"Recent activity");var u=el("ul","",P),A=activity(25);if(!A.length)el("li","",u,"No changes recorded yet.");A.forEach(function(f){actLi(u,f);});}
+ else{var b=B[HFILTER];var d=el("div","",P);el("span","dot "+b.st,d);d.appendChild(document.createTextNode(b.name+": "+LABEL[b.st]+(b.task?" - "+b.task:"")));if(b.note)el("div","mut",P,b.note);
+  el("h4","",P,"Completed tasks");var u2=el("ul","",P),C2=completed(HFILTER);if(!C2.length)el("li","",u2,"None recorded yet.");C2.slice(0,20).forEach(function(j){var li=el("li","",u2,j.task+" \u00b7 "+when(j.end));el("span","tag"+(j.src==="local"?" sim":""),li,j.src==="sync"?"recorded":"this browser");});
+  el("h4","",P,"Activity");var u3=el("ul","",P),A3=activity(20,HFILTER);if(!A3.length)el("li","",u3,"No changes recorded yet.");A3.forEach(function(f){actLi(u3,f);});
+  if(window.V3&&V3.focusBot){var g=el("button","fbtn",P,"Show "+b.name+" in the village");g.onclick=function(){toggleHist(false);V3.focusBot(HFILTER);};}}
+ el("div","mut",P,"Only state changes and short job titles are kept; no private details. A task counts as completed when a bot goes from working to available.");}
+var HFILTER="all";
+function toggleHist(on){var P=$("hist");if(!P)return;P.hidden=on===undefined?!P.hidden:!on;var b=$("bHist");if(b){b.classList.toggle("on",!P.hidden);b.setAttribute("aria-expanded",P.hidden?"false":"true");}if(!P.hidden){$("card").hidden=true;$("ops").hidden=true;$("bOps").classList.remove("on");$("bOps").setAttribute("aria-expanded","false");renderHist();loadHist();}}
+if($("bHist"))$("bHist").addEventListener("click",function(){toggleHist();});
+/* compact menu on phones: the same buttons, folded into one menu window */
+(function(){var m=$("menuT"),hud=$("hud");if(!m||!hud)return;function set(o){hud.classList.toggle("open",o);m.setAttribute("aria-expanded",o?"true":"false");m.classList.toggle("on",o);}
+ m.addEventListener("click",function(){set(!hud.classList.contains("open"));});
+ $("hudMore").addEventListener("click",function(e){var b=e.target&&e.target.closest&&e.target.closest("button");if(b&&!/^(zOut|zIn)$/.test(b.id)&&!b.closest("#tod")&&b.id!=="wx"&&b.id!=="snd")set(false);});
+ document.addEventListener("keydown",function(e){var t=e.target;if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable)||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key==="Escape"){if(hud.classList.contains("open")){set(false);m.focus();}var h=$("hist");if(h&&!h.hidden){toggleHist(false);$("bHist").focus();}}
+  else if((e.key==="h"||e.key==="H")&&!(t&&t.closest&&t.closest("#botlist,#ops,#card,#hist"))){toggleHist();e.preventDefault();}});})();
+function toggleOps(){var P=$("ops");P.hidden=!P.hidden;$("bOps").classList.toggle("on",!P.hidden);$("bOps").setAttribute("aria-expanded",P.hidden?"false":"true");if(!P.hidden){$("card").hidden=true;if($("hist")&&!$("hist").hidden)toggleHist(false);render();}}
 $("bOps").addEventListener("click",toggleOps);if($("live"))$("live").addEventListener("click",toggleOps);
-window.OPS={bots:B,label:LABEL,history:function(id){return Array.isArray(HIST[id])?HIST[id]:[];},current:function(id){return CUR[id]||null;},on:function(f){listeners.push(f);},fmt:fmt,render:render,lastOk:function(){return lastOk;},stale:function(){return!!(lastOk&&Date.now()-lastOk>STALE_MS);},feed:function(){return FEED.slice();},counts:counts,fileAge:fileAge,etParse:etParse,filter:function(f){if(f)FILTER=f;render();return FILTER;},roster:ROSTER,name:function(id){return NAMEOF[id]||id;}};
-poll();setInterval(poll,4000);setInterval(function(){if(lastOk&&Date.now()-lastOk>STALE_MS)markStale();},5000);
+window.OPS={bots:B,label:LABEL,history:function(id){return completed(id);},activity:activity,completed:completed,serverHistory:function(){return SRV;},rules:RULES,thresholds:{work:WORK_FRESH_MS,avail:AVAIL_FRESH_MS,activeOff:ACTIVE_OFF_MS},hist:function(on){toggleHist(on);return!$("hist").hidden;},renderHist:renderHist,ago:ago,when:when,current:function(id){return CUR[id]||null;},on:function(f){listeners.push(f);},fmt:fmt,render:render,lastOk:function(){return lastOk;},stale:function(){return!!(lastOk&&Date.now()-lastOk>STALE_MS);},feed:function(){return FEED.slice();},counts:counts,fileAge:fileAge,etParse:etParse,filter:function(f){if(f)FILTER=f;render();return FILTER;},roster:ROSTER,name:function(id){return NAMEOF[id]||id;}};
+poll();setInterval(poll,4000);loadHist();setInterval(loadHist,60000);setInterval(function(){if(lastOk&&Date.now()-lastOk>STALE_MS)markStale();},5000);
 })();

@@ -1,14 +1,17 @@
 /* Club Office V3 - Phase 2 campus (PixiJS 7, vendored). Exact 2:1 iso: screen x=(X-Y)*16, y=(X+Y)*8-Z. */
 var DOG_NAME="Bravo";
-(function(){"use strict";
+function V3main(){"use strict";
 var $=function(i){return document.getElementById(i);};
 var Q=new URLSearchParams(location.search);
+var CANVAS=!!(window.V3R&&V3R.mode==="canvas");
 var RM=(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)||Q.get("rm")==="1";
 function showErr(t){var e=$("err");e.textContent=t;e.hidden=false;}
 if(!window.PIXI){showErr("Game renderer did not load. The Ops view still works.");return;}
 PIXI.BaseTexture.defaultOptions.scaleMode=PIXI.SCALE_MODES.NEAREST;PIXI.settings.ROUND_PIXELS=true;
-var app;try{app=new PIXI.Application({resizeTo:window,backgroundAlpha:0,antialias:false,resolution:1});}catch(e){showErr("WebGL is not available here. The Ops view still works.");return;}
+var app;try{app=new PIXI.Application({resizeTo:window,backgroundAlpha:0,antialias:false,resolution:1,forceCanvas:CANVAS});}catch(e){if(!CANVAS&&window.V3fallback){V3fallback("WebGL could not start");}else if(window.V3static){V3static("The graphics renderer could not start");}else showErr("Graphics are not available here. The Ops view still works.");return;}
+CANVAS=app.renderer.type!==PIXI.RENDERER_TYPE.WEBGL;if(CANVAS&&PIXI.detectCompressedTextures&&PIXI.extensions){try{PIXI.extensions.remove(PIXI.detectCompressedTextures);}catch(e){}} /* PIXI 7 bug: compressed-texture detection needs a WebGL context */if(window.V3R){V3R.mode=CANVAS?"canvas":"webgl";if(CANVAS&&window.V3badge)V3badge();}
 $("stage").appendChild(app.view);
+if(!CANVAS)app.view.addEventListener("webglcontextlost",function(ev){ev.preventDefault();setTimeout(function(){if(app.renderer.context&&app.renderer.context.isLost){var u=new URL(location.href);u.searchParams.set("renderer","canvas");location.replace(u.toString());}},2500);},false);
 var A="assets/out/",W,MW,MH,TX={},ATL={};
 function wp(X,Y,Z){return{x:(X-Y)*16,y:(X+Y)*8-(Z||0)};}
 function sub(tex,f){return new PIXI.Texture(tex.baseTexture,new PIXI.Rectangle(f[0],f[1],f[2],f[3]));}
@@ -16,7 +19,11 @@ function hash(a,b){return Math.abs((a*73856093)^(b*19349663));}
 /* ---------------- layers ---------------- */
 var camRoot=new PIXI.Container(),world=new PIXI.Container(),backdrop=new PIXI.Container(),water=new PIXI.Container(),terrain=new PIXI.Container(),objs=new PIXI.Container(),fx=new PIXI.Container(),lights=new PIXI.Container();
 objs.sortableChildren=true;app.stage.addChild(camRoot);camRoot.addChild(world);[backdrop,water,terrain,objs,fx].forEach(function(c){world.addChild(c);});camRoot.addChild(lights);lights.blendMode=PIXI.BLEND_MODES.ADD;
-var CMF=PIXI.ColorMatrixFilter||(PIXI.filters&&PIXI.filters.ColorMatrixFilter);var cm=CMF?new CMF():null;if(cm)world.filters=[cm];
+var CMF=PIXI.ColorMatrixFilter||(PIXI.filters&&PIXI.filters.ColorMatrixFilter);var cm=(CMF&&!CANVAS)?new CMF():null;if(cm)world.filters=[cm];
+/* Canvas 2D has no filters: approximate the time-of-day colour matrix with a tint layer drawn source-atop (only over world pixels, never the CSS sky) */
+var tintG=null,tintKey="";if(CANVAS){tintG=new PIXI.Graphics();tintG.blendMode=PIXI.BLEND_MODES.SRC_ATOP;camRoot.addChildAt(tintG,1);}
+function canvasTint(r,g,b){var m=(r+g+b)/3,a=Math.max(0,Math.min(.62,(1-m)*2.1));function ch(x){return a<.01?0:Math.max(0,Math.min(255,Math.round(255*(.38*(x-(1-a))/a))));}
+ var col=(ch(r)<<16)|(ch(g)<<8)|ch(b),k=col+"|"+a.toFixed(3);if(k===tintKey)return;tintKey=k;tintG.clear();if(a<.01)return;tintG.beginFill(col,a);tintG.drawRect(-6000,-6000,12000,12000);tintG.endFill();}
 /* ---------------- load ---------------- */
 var CORE=["tiles","tiles2","atlas-props","mountains-R0","mountains-R1","mountains-L0","mountains-L1","shadow"];
 var WINDOW_DOG=[6,16];
@@ -169,13 +176,13 @@ function makeActors(){W.spots.forEach(function(s){SP[s.id]=s;});
  surge=new Actor("surge","Surge","surge");surge.c.visible=false;surge.on=false;surge.next=now()+(Q.get("surge")==="1"?1:60+Math.random()*120);surge.X=25.5;surge.Y=35.5;
  surge.glow=new PIXI.Sprite(GLOWT);surge.glow.anchor.set(.5);surge.glow.tint=0xb388ff;surge.glow.scale.set(.6);surge.glow.alpha=0;lights.addChild(surge.glow);
  actors.forEach(function(a){function gl(t,sc){var g=new PIXI.Sprite(GLOWT);g.anchor.set(.5);g.tint=t;g.scale.set(sc);g.alpha=0;g.blendMode=PIXI.BLEND_MODES.ADD;a.c.addChild(g);return g;}if(a.id==="lumi"){a.chest=gl(0xffd98a,.28);a.fly=gl(0xd9ff70,.2);}if(a.id==="finance")a.visor=gl(0x6dffb0,.42);if(a.id==="postman"){a.pvisor=gl(0xffb14a,.36);var t2=PIXI.Texture.from(A+"pierce-nopigeon-sheet.png");a.F1=a.F;a.F2=[];for(var r2=0;r2<4;r2++)for(var c2=0;c2<8;c2++)a.F2.push(sub(t2,[c2*64,r2*64,64,64]));}if(a.id==="postman"){a.torch=new PIXI.Sprite(GLOWT);a.torch.anchor.set(.5);a.torch.scale.set(.9);a.torch.tint=0xfff3c4;a.torch.alpha=0;lights.addChild(a.torch);}});
- window.OPS&&OPS.on(function(ev){if(ev.type==="state"){var nm=OPS.name(ev.id),L={working:"started working",blocked:"needs help",available:"is free",queued:"has a job queued",waiting:"is waiting",offline:"went offline",unknown:"is no longer in status.json",stale:"status is stale"};if(ev.to!=="stale"&&ev.from!=="stale")toast("Live: "+nm+" "+(L[ev.to]||ev.to)+(ev.task&&(ev.to==="working"||ev.to==="blocked")?" \u2014 "+ev.task:""));}if(ev.type==="done"){var a=byId(ev.id);if(a)a.doneUntil=now()+3500;noteDone();}if(ev.type==="update"||ev.type==="state")decideAll(ev.type==="state");});
+ window.OPS&&OPS.on(function(ev){if(ev.type==="state"){var nm=OPS.name(ev.id),L={working:"started working",blocked:"needs help",available:"is free",queued:"has a job queued",waiting:"is waiting",offline:"went offline",unknown:"has an unrecognised state",stale:"has a stale status",stale:"status is stale"};if(ev.to!=="stale"&&ev.from!=="stale")toast("Live: "+nm+" "+(L[ev.to]||ev.to)+(ev.task&&(ev.to==="working"||ev.to==="blocked")?" \u2014 "+ev.task:""));}if(ev.type==="done"){var a=byId(ev.id);if(a)a.doneUntil=now()+3500;noteDone();}if(ev.type==="update"||ev.type==="state")decideAll(ev.type==="state");});
  decideAll(true);}
 function byId(id){for(var i=0;i<actors.length;i++)if(actors[i].id===id)return actors[i];return null;}
 function bots(){return actors.filter(function(a){return BOTS.some(function(b){return b[0]===a.id;});});}
 function now(){return performance.now()/1000;}
 function live(a){var b=window.OPS&&OPS.bots[a.id];return b?b:{st:"unknown",task:""};}
-function isReal(a){var s=live(a).st;return s==="working"||s==="blocked"||s==="queued"||s==="waiting"||s==="offline";}
+function isReal(a){var L=live(a),s=L.st;return s==="working"||s==="blocked"||s==="queued"||s==="waiting"||(s==="offline"&&L.why==="reported");}
 function etHour(){var qt=Q.get("time");if(qt&&/^\d{1,2}:\d{2}$/.test(qt)){var p=qt.split(":");return +p[0]+(+p[1])/60;}try{var s=new Date().toLocaleTimeString("en-US",{timeZone:"America/New_York",hour12:false,hour:"2-digit",minute:"2-digit"}).split(":");return(+s[0]%24)+(+s[1])/60;}catch(e){return new Date().getHours();}}
 /* Looks round: Lumi's chest light pulses (brighter at night) and her firefly buddy glows at night; Plata's visor glows while counting;
    Pierce's pigeon rides on his cap, and hops onto the post-office roof while he sorts mail there. */
@@ -215,7 +222,7 @@ function pickLeisure(a){var P=PERS[a.id],w={},k;for(k in P.w){if(k==="patrol"||k
 function freePod(a){for(var i=1;i<=9;i++){var k="pod"+i;if(!taken[k]||taken[k]===a.id)return k;}return null;}
 function decide(a,force){if(a.id==="clubby"||a.dog||a===surge)return;var L=live(a);
  if(L.st==="working"||L.st==="blocked"||L.st==="queued"||L.st==="waiting"){leaveEvent(a);setAct(a,a.desk,true,1e9);return;}
- if(L.st==="offline"){leaveEvent(a);var p0=a.podKey||(a.podKey=freePod(a));if(p0)setAct(a,p0,true,1e9);return;}
+ if(L.st==="offline"&&L.why==="reported"){leaveEvent(a);var p0=a.podKey||(a.podKey=freePod(a));if(p0)setAct(a,p0,true,1e9);return;}
  if(a.ev)return;
  if(isNight()){if(a.id==="postman"){a.real=false;setAct(a,"patrol",false,90);return;}var pk=a.podKey||(a.podKey=freePod(a));if(pk){setAct(a,pk,false,60);return;}}
  if(a.real||!a.act||force&&!a.act||now()>a.until){a.real=false;setAct(a,pickLeisure(a),false);}}
@@ -323,7 +330,7 @@ function todWeights(){var h=etHour();if(todMode==="day")return{d:1,s:0,n:0};if(t
  var s=Math.max(0,1-Math.abs(h-18)/1.2)+Math.max(0,1-Math.abs(h-6.3)/0.9);s=Math.min(1,s);var day=h>=7&&h<17.4?1:(h>=6&&h<7?(h-6):(h>=17.4&&h<19?Math.max(0,(19-h)/1.6):0));var n=Math.max(0,1-day-s);return{d:Math.max(0,day-s*.5),s:s,n:n};}
 var SKY={d:["#7cc6ff","#cdeeff"],s:["#4b2a7a","#ff8a6b"],n:["#0a0f2c","#25205a"]};
 function applyTod(){var w=todWeights(),sum=w.d+w.s+w.n||1;w.d/=sum;w.s/=sum;w.n/=sum;
- if(cm){var r=w.d+w.s*1.05+w.n*.55,g=w.d+w.s*.86+w.n*.62,b=w.d+w.s*.82+w.n*.95;var wn=wxNow();if(wn==="rain"){r*=.84;g*=.86;b*=.92;}else if(wn==="snow"){r*=.93;g*=.96;b*=1.05;}cm.matrix=[r,0,0,0,0,0,g,0,0,0,0,0,b,0,0,0,0,0,1,0];}
+ if(cm||tintG){var r=w.d+w.s*1.05+w.n*.55,g=w.d+w.s*.86+w.n*.62,b=w.d+w.s*.82+w.n*.95;var wn=wxNow();if(wn==="rain"){r*=.84;g*=.86;b*=.92;}else if(wn==="snow"){r*=.93;g*=.96;b*=1.05;}if(cm)cm.matrix=[r,0,0,0,0,0,g,0,0,0,0,0,b,0,0,0,0,0,1,0];else canvasTint(r,g,b);}
  var gl=Math.min(1,w.n+w.s*.55);lightSpots.forEach(function(L){if(!L.s)return;var a=gl*(L.win?.75:.95);if(L.win&&L.b&&L.b.front)a*=L.b.front.alpha;if(L.inside&&L.b)a*=(1-L.b.fade);if(L.behind)a*=(1-L.behind.fade);L.s.alpha=a;});
  var key=w.n>=.5?"n":(w.s>=.5?"s":"d"),c=SKY[key];if(isRain()&&key==="d")c=wxNow()==="snow"?["#aab6c6","#e6ebf2"]:["#8796ab","#c3ccd8"];var stars=key==="n"?"radial-gradient(1px 1px at 12% 18%,#fff 99%,transparent),radial-gradient(1px 1px at 33% 9%,#fff 99%,transparent),radial-gradient(1px 1px at 58% 14%,#fff 99%,transparent),radial-gradient(1px 1px at 76% 6%,#fff 99%,transparent),radial-gradient(1px 1px at 88% 22%,#fff 99%,transparent),radial-gradient(1px 1px at 22% 30%,#fff 99%,transparent),":"";
  var bg=stars+"linear-gradient(180deg,"+c[0]+","+c[1]+")";if($("stage").dataset.bg!==bg){$("stage").style.background=bg;$("stage").dataset.bg=bg;}return key;}
@@ -361,7 +368,7 @@ var lastFocus=null;function openCard(){var c=$("card");c.innerHTML="";$("ops").h
  if(kbMode){var ae=document.activeElement;if(ae&&ae!==document.body&&ae.offsetParent!==null)lastFocus=ae;setTimeout(function(){try{x.focus();}catch(e){}},0);}return c;}
 function btn(p,t,f){var b=el("button","btn",p,t);b.style.color="#0d1630";b.style.background="#fff";b.style.borderColor="#0d1630";b.style.margin="2px";b.onclick=f;return b;}
 function doing(a){var L=live(a),s=a.act&&SP[a.act];if(a.ev&&!a.real)return a.ev.label+(a.ev.who.length>1?" with "+a.ev.who.filter(function(x){return x!==a;}).map(function(x){return x.name;}).join(", "):"");if(a.act==="patrol"&&isNight())return"night patrol with a flashlight";if(a.id==="clubby")return"hosting at Reception";if(a.act==="patrol")return"patrolling the campus";if(a.act==="deliver")return"walking a delivery route";if(a.act==="wander")return"taking a walk";
- if(a.real&&L.st==="working")return"working "+(s?s.label:"");if(a.real&&L.st==="offline")return"offline, resting in the Bunk House";if(a.real)return OPS.label[L.st]+" "+(s?s.label:"");return s?s.label:"walking";}
+ if(a.real&&L.st==="working")return"working "+(s?s.label:"");if(a.real&&L.st==="offline"&&L.why==="reported")return"offline, resting in the Bunk House";if(a.real)return OPS.label[L.st]+" "+(s?s.label:"");return s?s.label:"walking";}
 function buildingCard(id){var b=buildings[id],c=openCard();el("h3","",c,b.name);el("div","mut",c,"Roof and front walls lifted. Tap furniture to inspect it.");
  el("h4","",c,"Rooms and who is inside");var ul=el("ul","",c);b.rooms.forEach(function(r){var inn=actors.filter(function(a){var t=a.tile();return!a.dog&&ROOM[t[0]*64+t[1]]===r.id&&BAT[t[0]*64+t[1]]===b;});var li=el("li","",ul);el("b","",li,r.name+": ");li.appendChild(document.createTextNode(inn.length?inn.map(function(a){return a.name+(a.id==="clubby"?" (host)":(a.real?" ("+OPS.label[live(a).st]+")":" (leisure)"));}).join(", "):"nobody right now"));});
  el("h4","",c,"Objects");var box=el("div","",c);W.furn.filter(function(f){return f.b===id&&f.obj;}).forEach(function(f){var o=OBJ[f.obj];if(o&&!box.querySelector('[data-o="'+f.obj+'"]')){var bt=btn(box,o[0],function(){objCard(f.obj,id);});bt.dataset.o=f.obj;}});
@@ -387,10 +394,11 @@ function areaCard(k,d){var o=AREA[k];if(!o)return;var c=openCard();el("h3","",c,
 function charCard(a){var c=openCard();el("h3","",c,a.name+(a.id==="clubby"?" (host)":""));
  if(a.id==="clubby"){el("div","",c,"Clubby is the club host character. Not a bot in status.json, so it has no live status.");el("h4","",c,"Doing now");var d0=el("div","",c,"Hosting at Reception");el("span","tag sim",d0,"simulated");return;}
  var L=live(a);el("h4","",c,"Live status (status.json)");var d=el("div","",c);el("span","dot "+L.st,d);d.appendChild(document.createTextNode(OPS.label[L.st]+(L.task?": "+L.task:"")));
- var cur=OPS.current(a.id);if(L.st==="working"&&cur)el("div","mut",c,"Started "+OPS.fmt(cur.start));if(L.st==="unknown")el("div","mut",c,"Not reported in status.json.");if(L.st==="stale")el("div","mut",c,"Status feed paused; this may be out of date.");
+ var cur=OPS.current(a.id);if(L.st==="working"&&cur)el("div","mut",c,"Started "+OPS.fmt(cur.start));if(L.why==="missing")el("div","mut",c,"Not reported in status.json.");else if(L.st==="stale"&&L.why==="feed")el("div","mut",c,"Status feed paused; this may be out of date.");else if(L.note)el("div","mut",c,L.note);
  el("h4","",c,"Doing now");var dn=el("div","",c,doing(a));if(!a.real)el("span","tag sim",dn,"simulated leisure");
  el("h4","",c,"Desk");el("div","",c,SP[a.desk]?SP[a.desk].label:"-");
- el("h4","",c,"Recent completions (this browser)");var ul=el("ul","",c),H=OPS.history(a.id);if(!H.length)el("li","",ul,"None observed yet.");H.slice(0,5).forEach(function(j){el("li","",ul,String(j.task)+" - "+OPS.fmt(j.end));});
+ el("h4","",c,"Completed tasks");var ul=el("ul","",c),H=OPS.history(a.id);if(!H.length)el("li","",ul,"None recorded yet.");H.slice(0,5).forEach(function(j){var li=el("li","",ul,String(j.task)+" - "+(OPS.when?OPS.when(j.end):OPS.fmt(j.end)));if(j.src)el("span","tag"+(j.src==="local"?" sim":""),li,j.src==="sync"?"recorded":"this browser");});
+ if(OPS.hist)btn(c,"Full history",function(){OPS.hist(true);});
  el("h4","",c,"Personality");el("div","",c,PERS[a.id].fav);el("div","mut",c,"Weather: "+wxNow()+" (simulated) \u00b7 Season: "+season());}
 /* ---------------- main loop ---------------- */
 var wT=0,fpsS=[],lastCull=0;
@@ -457,7 +465,7 @@ function sndToggle(){SND.on=!SND.on;var b=$("snd");if(b){b.textContent="Sound: "
 var kbMode=false;document.addEventListener("pointerdown",function(){kbMode=false;},true);
 document.addEventListener("keydown",function(e){var t=e.target,typing=t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable);if(typing||e.metaKey||e.ctrlKey||e.altKey)return;kbMode=true;var k=e.key;
  if(k==="Escape"){if(closeCard()){e.preventDefault();return;}var o=$("ops");if(!o.hidden){o.hidden=true;$("bOps").classList.remove("on");$("bOps").setAttribute("aria-expanded","false");$("bOps").focus();e.preventDefault();return;}var bl=$("botlist");if(bl&&!bl.hidden){botList(false);e.preventDefault();}return;}
- var inList=t&&t.closest&&t.closest("#botlist,#ops,#card");var P={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1],a:[1,0],d:[-1,0],w:[0,1],s:[0,-1]}[k];
+ var inList=t&&t.closest&&t.closest("#botlist,#ops,#card,#hist,#hudMore");var P={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1],a:[1,0],d:[-1,0],w:[0,1],s:[0,-1]}[k];
  if(P&&!inList&&!(t&&t.tagName==="BUTTON"&&/^[wasd]$/.test(k))){camX+=P[0]*80;camY+=P[1]*80;tgt=null;apply();e.preventDefault();return;}
  if((k==="+"||k==="=")&&!inList){zoomBy(.5);e.preventDefault();return;}if((k==="-"||k==="_")&&!inList){zoomBy(-.5);e.preventDefault();return;}
  if((k==="b"||k==="B")&&!inList){botList(true);e.preventDefault();}});
@@ -501,6 +509,19 @@ window.V3={ready:false,botList:function(v){botList(v);return!$("botlist").hidden
  go:function(id,k){var a=byId(id);if(a&&(SP[k]||k==="patrol"||k==="deliver")&&!a.real)setAct(a,k,false,120);},
  route:function(s,t,dog){var p=astar(s,t,dog);return p?p.length:null;},spots:function(){var o={};W.spots.forEach(function(s){var p=astar([16,24],s.t);o[s.id]=p?p.length:null;});return o;},
  cam:function(x,y,s){if(s)userZoom=S=s;var p=wp(x,y,0);camX=Math.round(app.screen.width/2-p.x*S);camY=Math.round(app.screen.height/2-p.y*S);tgt=null;apply();},
- stats:function(){var n=0,r=0;(function c(o){n++;if(o.renderable&&o.visible)r++;(o.children||[]).forEach(c);})(app.stage);return{objects:n,renderableish:r,renderer:app.renderer.type===PIXI.RENDERER_TYPE.WEBGL?"webgl":"other",S:S};},
+ stats:function(){var n=0,r=0;(function c(o){n++;if(o.renderable&&o.visible)r++;(o.children||[]).forEach(c);})(app.stage);return{objects:n,renderableish:r,renderer:app.renderer.type===PIXI.RENDERER_TYPE.WEBGL?"webgl":app.renderer.type===PIXI.RENDERER_TYPE.CANVAS?"canvas":"other",reason:window.V3R?V3R.reason:"",tint:tintKey,S:S};},
  confetti:confetti,tile:function(x,y){return tileAt(x,y);},walk:function(x,y,d){return walkT(x,y,d);},step:function(a,b,c,d){return canStep(a,b,c,d);},fade:function(id){return buildings[id].fade;},bridges:function(){return BRIDGES.length;},nBuildings:function(){return BLD.length;},inside:function(x,y){var b=BAT[x*64+y];return b?b.id:null;}};
-})();
+}
+/* ---------------- renderer selection: WebGL first, Canvas 2D fallback, then a still picture ---------------- */
+(function(){var Q=new URLSearchParams(location.search),want=(Q.get("renderer")||"").toLowerCase();
+ window.V3R={mode:"webgl",reason:""};
+ function el(i){return document.getElementById(i);}
+ window.V3badge=function(){var b=el("rmode");if(!b)return;b.textContent="Lightweight mode · "+(V3R.mode==="static"?"still picture":"Canvas 2D")+" (no WebGL)";b.title=V3R.reason;b.hidden=false;};
+ window.V3static=function(why){V3R.mode="static";V3R.reason=why||"no renderer";var st=el("stage");if(st&&!st.querySelector("img.still")){var im=new Image();im.className="still";im.alt="Club Office campus (still picture)";im.src="assets/out/campus-still.jpg";st.appendChild(im);}V3badge();
+  var e=el("err");if(e){e.textContent="This browser cannot draw the live village, so a still picture of the campus is shown. Live status, the Ops view and History still work.";e.hidden=false;}};
+ window.V3fallback=function(why){V3R.mode="canvas";V3R.reason=why;var s=document.createElement("script");s.src="vendor/pixi-legacy.min.js";s.onload=function(){try{V3main();}catch(e){console.error(e);V3static("Canvas renderer failed");}};s.onerror=function(){V3static("Canvas renderer did not load");};document.head.appendChild(s);};
+ function hasGL(){try{return!!(window.PIXI&&PIXI.utils&&PIXI.utils.isWebGLSupported());}catch(e){return false;}}
+ if(want==="static"){V3static("forced by ?renderer=static");return;}
+ if(want==="canvas"){V3fallback("forced by ?renderer=canvas");return;}
+ if(!window.PIXI||!hasGL()){V3fallback(window.PIXI?"WebGL is not available":"main renderer did not load");return;}
+ V3main();})();

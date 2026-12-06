@@ -1,0 +1,55 @@
+{
+ "updated": "2026-12-04 22:06 ET",
+ "note": "Public view. Working means a job is open right now. If no job is visible, the bot is asleep.",
+ "bots": [
+  {
+   "id": "juno",
+   "name": "Juno",
+   "state": "sleeping",
+   "task": ""
+  },
+  {
+   "id": "quest",
+   "name": "Quest",
+   "state": "working",
+   "task": "Building the club office"
+  },
+  {
+   "id": "lumi",
+   "name": "Lumi",
+   "state": "sleeping",
+   "task": ""
+  },
+  {
+   "id": "emi",
+   "name": "Emi",
+   "state": "sleeping",
+   "task": ""
+  },
+  {
+   "id": "axel",
+   "name": "Axel",
+   "state": "sleeping",
+   "task": ""
+  },
+  {
+   "id": "copi",
+   "name": "Copi",
+   "state": "sleeping",
+   "task": ""
+  },
+  {
+   "id": "plata",
+   "name": "Plata",
+   "state": "sleeping",
+   "task": ""
+  },
+  {
+   "id": "pierce",
+   "name": "Pierce",
+   "state": "sleeping",
+   "task": ""
+  }
+ ],
+ "synced": "2026-12-06T04:13:50Z"
+}

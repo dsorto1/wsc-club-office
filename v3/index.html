@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Club Office V3 · Living AI Village</title>
+<style>
+:root{--navy:#14284b;--ink:#0d1630;--orange:#EF5B30;--cream:#fbf6ea;--green:#22c55e}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0d1630;color:#fff;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;-webkit-tap-highlight-color:transparent;overflow:hidden}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+#hud{position:fixed;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;padding:8px 10px;pointer-events:none;flex-wrap:wrap}
+#hud>*{pointer-events:auto}
+.brand{background:rgba(13,22,48,.88);border:2px solid #fff;border-radius:6px;padding:4px 10px;font-weight:800;font-size:13px;letter-spacing:.04em}
+.brand small{display:block;font-weight:600;font-size:10px;opacity:.75;letter-spacing:0}
+.btn{background:rgba(13,22,48,.88);color:#fff;border:2px solid #fff;border-radius:6px;padding:6px 10px;font:inherit;font-size:12px;font-weight:800;min-height:36px;cursor:pointer}
+.btn.on{background:#fff;color:var(--ink)}
+.grp{display:flex;gap:4px}
+#clock{margin-left:auto;background:rgba(13,22,48,.88);border:2px solid #fff;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:800}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.pill{position:absolute;transform:translate(-50%,-100%);background:#fff;color:var(--ink);border:2px solid var(--ink);border-radius:4px;padding:0 6px 0 4px;font-size:11px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:4px;pointer-events:auto;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.4)}
+.pill i{width:8px;height:8px;background:#8a94b8;display:inline-block}
+.pill.working i{background:var(--green)}.pill.blocked i{background:#f59e0b}.pill.offline i{background:#fff;outline:1.5px solid #8a94b8}.pill.unknown i,.pill.stale i{background:transparent;outline:1.5px dashed #8a94b8}.pill.queued i,.pill.waiting i{background:#60a5fa}
+.pill.dog{background:#fff6e6}
+.bub{position:absolute;transform:translate(-50%,-100%);background:#fff;color:var(--ink);border:2px solid var(--ink);border-radius:4px;padding:1px 6px;font-size:11px;font-weight:800;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.bub.help{background:#fff4dc;border-color:#b45309;color:#b45309;font-size:14px}
+.bub.done{background:#eaffef;border-color:#15803d;color:#15803d}
+.panel{position:fixed;right:10px;top:60px;width:min(340px,calc(100% - 20px));max-height:calc(100% - 80px);overflow:auto;background:var(--cream);color:var(--ink);border:3px solid var(--ink);border-radius:8px;padding:12px 14px;box-shadow:0 4px 0 rgba(0,0,0,.4);z-index:10}
+.panel[hidden]{display:none}
+.panel h3{margin:0 0 4px;font-size:16px}
+.panel h4{margin:10px 0 3px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--orange)}
+.panel .x{position:absolute;right:8px;top:8px;width:34px;height:34px;border:2px solid var(--ink);background:#fff;border-radius:6px;font-weight:900;font:inherit;cursor:pointer}
+.panel ul{margin:0;padding:0;list-style:none}.panel li{font-size:12px;padding:3px 0;border-bottom:1px dashed rgba(20,40,75,.25)}
+.tag{display:inline-block;font-size:10px;font-weight:800;border:1.5px solid var(--ink);border-radius:3px;padding:0 4px;margin-left:4px}
+.tag.sim{border-style:dashed;opacity:.8}
+.mut{font-size:11px;opacity:.7}
+#back{position:fixed;left:10px;bottom:10px}
+#back[hidden]{display:none}
+#notice{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);background:#fff4dc;color:#7c2d12;border:2px solid #b45309;border-radius:6px;padding:4px 10px;font-size:12px;font-weight:800}
+#notice[hidden]{display:none}
+#ops table{width:100%;border-collapse:collapse;font-size:12px}#ops th,#ops td{text-align:left;padding:5px 4px;border-bottom:1px dashed rgba(20,40,75,.25);vertical-align:top}
+#ops td:first-child{white-space:nowrap}#ops th{font-size:10px;color:var(--orange);text-transform:uppercase}
+.dot{display:inline-block;width:8px;height:8px;margin-right:4px;background:#8a94b8}.dot.working{background:var(--green)}.dot.blocked{background:#f59e0b}.dot.unknown,.dot.stale{background:transparent;outline:1.5px dashed #8a94b8}.dot.offline{background:#fff;outline:1.5px solid #8a94b8}.dot.queued,.dot.waiting{background:#60a5fa}
+.livechip{display:flex;align-items:center;gap:2px}.livechip .dot{margin-right:4px}
+.filters{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 4px}.fbtn{font:inherit;font-size:10px;font-weight:800;border:2px solid var(--ink);background:#fff;color:var(--ink);border-radius:4px;padding:3px 6px;min-height:28px;cursor:pointer}.fbtn.on{background:var(--ink);color:#fff}
+#ops tr.row{cursor:pointer}#ops tr.row:hover,#ops tr.row:focus{background:rgba(239,91,48,.12);outline:none}
+.warn{font-size:11px;font-weight:800;color:#b45309;margin-top:4px}
+#toasts{position:fixed;left:10px;bottom:56px;display:flex;flex-direction:column;gap:6px;pointer-events:none;z-index:9;max-width:min(360px,calc(100% - 20px))}
+.toast{background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:6px;padding:5px 8px;font-size:11px;font-weight:800;box-shadow:0 2px 0 rgba(0,0,0,.4)}
+#err{position:fixed;inset:auto 10px 60px 10px;background:#fff;color:#900;padding:8px;font-size:12px;border-radius:6px}
+#err[hidden]{display:none}
+@media (max-width:600px){.brand small{display:none}#clock{margin-left:0}.btn{padding:5px 7px;font-size:11px}}
+.skip{position:fixed;left:8px;top:-60px;z-index:99;background:#fff;color:#123;padding:8px 12px;border-radius:6px;font:600 14px monospace}.skip:focus{top:8px}
+#botlist{left:12px;right:auto;top:64px;max-height:70vh;overflow:auto;width:220px}#botlist ul{list-style:none;margin:6px 0 0;padding:0}#botlist li{margin:4px 0}#botlist .btn{width:100%;text-align:left}
+.btn:focus-visible,#card .x:focus-visible,tr.row:focus-visible{outline:3px solid #ffd34d;outline-offset:2px}
+</style>
+</head>
+<body>
+<a class="skip" href="#botlist" id="skip" onclick="event.preventDefault();document.getElementById('bBots').click()">Skip to the bot list</a>
+<div id="stage" role="img" aria-label="Club Office village: an animated isometric map of the bots' office campus. Use the Bots list to visit a bot. Keys: arrows pan, plus and minus zoom, B bot list, Esc close."></div>
+<div id="labels"></div>
+<div id="hud" role="toolbar" aria-label="Village controls">
+ <div class="brand">CLUB OFFICE V3<small>Work Smarter Club · the bots’ own looks</small></div>
+ <div class="grp" id="tod" role="group" aria-label="Time of day"><button class="btn on" data-t="auto">Auto</button><button class="btn" data-t="day">Day</button><button class="btn" data-t="sunset">Sunset</button><button class="btn" data-t="night">Night</button></div>
+ <button class="btn" id="bBots" aria-expanded="false" aria-controls="botlist" title="List of bots (B)">Bots</button>
+ <button class="btn" id="wx" title="Simulated weather">Weather: auto</button>
+ <button class="btn" id="bOps" aria-expanded="false" aria-controls="ops">Ops view</button>
+ <button class="btn livechip" id="live" aria-label="Live status">no live data</button>
+ <button class="btn" id="snd" aria-pressed="false" title="Generated lo-fi music and nature sounds (off by default)">Sound: off</button>
+ <div class="grp"><button class="btn" id="zOut" aria-label="Zoom out">-</button><button class="btn" id="zIn" aria-label="Zoom in">+</button></div>
+ <div id="clock" aria-live="off">--:--</div>
+</div>
+<button class="btn" id="back" hidden>Back to campus</button>
+<div class="panel" id="card" role="dialog" aria-label="Details" hidden></div>
+<div class="panel" id="botlist" role="dialog" aria-label="Bots in the village" hidden></div>
+<div class="panel" id="ops" role="region" aria-label="Ops view" hidden></div>
+<div id="notice" hidden></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="err" hidden></div>
+<script src="vendor/pixi.min.js"></script>
+<script src="js/ops.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

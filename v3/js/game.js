@@ -30,7 +30,15 @@ var CORE=["tiles","tiles2","atlas-props","mountains-R0","mountains-R1","mountain
 var WINDOW_DOG=[6,16];
 var SHEETS=["pierce-nopigeon","emi","lumi","axel","copi","plata","pierce","hermes","quest","claw","clubby","bravo","surge"];
 var t0=performance.now();
-fetch(A+"world.json").then(function(r){return r.json();}).then(function(w){W=w;MW=w.MW;MH=w.MH;ATL=w.atlas;
+/* Tiled map support (v4-oss): ?map=tmj loads the Tiled export and converts it in the browser.
+   Default stays world.json (built from world.tmj by tools/tmj2world.py), so there is no runtime cost. */
+function tmjToWorld(t){var MW=t.width,MH=t.height,P={},L={};t.properties.forEach(function(p){P[p.name]=p.value;});t.layers.forEach(function(l){L[l.name]=l;});
+ var CH=P.wsc_chars,g=L.ground.data,h=L.height.data,b=L.block.data,w=JSON.parse(P.wsc_extra),x,y,s,r;w.MW=MW;w.MH=MH;w.G=[];w.HGT=[];w.block=[];
+ for(x=0;x<MW;x++){s="";r=[];for(y=0;y<MH;y++){s+=CH[g[y*MW+x]-1];r.push(h[y*MW+x]?1:0);if(b[y*MW+x])w.block.push([x,y]);}w.G.push(s);w.HGT.push(r);}
+ ["props","furn","spots"].forEach(function(n){w[n]=L[n].objects.map(function(o){var d=JSON.parse(o.properties.filter(function(p){return p.name==="json";})[0].value);
+  if(Math.abs(d.X-o.x/16)>1e-6)d.X=Math.round(o.x/16*1e4)/1e4;if(Math.abs(d.Y-o.y/16)>1e-6)d.Y=Math.round(o.y/16*1e4)/1e4;return d;});});return w;}
+var MAPSRC=/[?&]map=tmj/.test(location.search)?"tmj":"json";
+fetch(A+(MAPSRC==="tmj"?"world.tmj":"world.json")).then(function(r){return r.json();}).then(function(w){if(MAPSRC==="tmj")w=tmjToWorld(w);if(/[?&](map=|wtest)/.test(location.search))window.V3._w0=JSON.stringify(w);W=w;window.V3.mapSrc=MAPSRC;MW=w.MW;MH=w.MH;ATL=w.atlas;
  var list=CORE.map(function(n){return A+n+".png";});w.buildings.forEach(function(b){["base","front","roof"].forEach(function(k){list.push(A+"bld/"+b.id+"-"+k+".png");});});
  return Promise.all([PIXI.Assets.load(list),fetch(A+"tiles.json").then(function(r){return r.json();}),fetch(A+"tiles2.json").then(function(r){return r.json();})]);
 }).then(function(res){build(res[1],res[2]);window.V3.loadCoreMs=Math.round(performance.now()-t0);
@@ -56,9 +64,22 @@ function canStep(ax,ay,bx,by,dog){if(!walkT(bx,by,dog))return false;var dx=bx-ax
  return edgeOK(ax,ay,bx,by);}
 function Heap(){this.a=[];}Heap.prototype.push=function(n,f){var a=this.a;a.push([f,n]);var i=a.length-1;while(i>0){var p=(i-1)>>1;if(a[p][0]<=a[i][0])break;var t=a[p];a[p]=a[i];a[i]=t;i=p;}};
 Heap.prototype.pop=function(){var a=this.a,top=a[0],last=a.pop();if(a.length){a[0]=last;var i=0;for(;;){var l=2*i+1,r=l+1,m=i;if(l<a.length&&a[l][0]<a[m][0])m=l;if(r<a.length&&a[r][0]<a[m][0])m=r;if(m===i)break;var t=a[m];a[m]=a[i];a[i]=t;i=m;}}return top[1];};
-function astar(s,t,dog){var K=function(x,y){return x*64+y;};if(s[0]===t[0]&&s[1]===t[1])return[s];var g={},came={},closed={},h=new Heap(),sk=K(s[0],s[1]);g[sk]=0;h.push(sk,0);var n=0;
+function astarRef(s,t,dog){var K=function(x,y){return x*64+y;};if(s[0]===t[0]&&s[1]===t[1])return[s];var g={},came={},closed={},h=new Heap(),sk=K(s[0],s[1]);g[sk]=0;h.push(sk,0);var n=0;
  while(h.a.length&&n++<20000){var ck=h.pop();if(closed[ck])continue;closed[ck]=1;var cx=(ck/64)|0,cy=ck%64;if(cx===t[0]&&cy===t[1]){var p=[[cx,cy]];while(came[ck]!=null){ck=came[ck];p.unshift([(ck/64)|0,ck%64]);}return p;}
   for(var dx=-1;dx<=1;dx++)for(var dy=-1;dy<=1;dy++){if(!dx&&!dy)continue;var nx=cx+dx,ny=cy+dy,nk=K(nx,ny);if(closed[nk])continue;if(!canStep(cx,cy,nx,ny,dog))continue;var g2=g[ck]+(dx&&dy?1.414:1);if(g[nk]==null||g2<g[nk]){g[nk]=g2;came[nk]=ck;var hx=Math.abs(nx-t[0]),hy=Math.abs(ny-t[1]);h.push(nk,g2+Math.max(hx,hy)+.414*Math.min(hx,hy));}}}
+ return null;}
+/* v4-oss: typed-array A*. Same search order, costs, heuristic and tie-breaking as astarRef (paths are identical),
+   but walkability/door checks are precomputed once into an 8-bit step mask per tile (the grid is static after build). */
+var NB=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]],SMASK=[null,null],AG=new Float64Array(4096),AC=new Int32Array(4096),AS=new Uint32Array(4096),AGEN=0;
+function stepMask(dog){var m=SMASK[dog?1:0];if(m)return m;m=new Uint8Array(4096);for(var x=0;x<MW;x++)for(var y=0;y<MH;y++){var v=0;for(var k=0;k<8;k++)if(canStep(x,y,x+NB[k][0],y+NB[k][1],dog))v|=1<<k;m[x*64+y]=v;}SMASK[dog?1:0]=m;return m;}
+function astar(s,t,dog){if(s[0]===t[0]&&s[1]===t[1])return[s];var M=stepMask(dog),G=AG,C=AC,S=AS,gen=(AGEN+=2),tx=t[0],ty=t[1];
+ if(gen>4e9){AS.fill(0);AGEN=gen=2;}
+ /* S[k]===gen: open (g valid), S[k]===gen+1: closed */
+ var h=new Heap(),sk=s[0]*64+s[1];if(s[0]<0||s[1]<0||s[0]>=64||s[1]>=64)return astarRef(s,t,dog);G[sk]=0;C[sk]=-1;S[sk]=gen;h.push(sk,0);var n=0;
+ while(h.a.length&&n++<20000){var ck=h.pop();if(S[ck]===gen+1)continue;S[ck]=gen+1;var cx=(ck/64)|0,cy=ck%64;
+  if(cx===tx&&cy===ty){var p=[[cx,cy]];while(C[ck]>=0){ck=C[ck];p.unshift([(ck/64)|0,ck%64]);}return p;}
+  var mk=M[ck],gc=G[ck];for(var k=0;k<8;k++){if(!(mk&(1<<k)))continue;var dx=NB[k][0],dy=NB[k][1],nx=cx+dx,ny=cy+dy,nk=nx*64+ny;if(S[nk]===gen+1)continue;
+   var g2=gc+(dx&&dy?1.414:1);if(S[nk]!==gen||g2<G[nk]){G[nk]=g2;C[nk]=ck;S[nk]=gen;var hx=Math.abs(nx-tx),hy=Math.abs(ny-ty);h.push(nk,g2+Math.max(hx,hy)+.414*Math.min(hx,hy));}}}
  return null;}
 /* ---------------- build ---------------- */
 var waterTiles=[],WT=[],lightSpots=[],culls=[],buildings={},furnSprites=[],props=[];
@@ -203,7 +224,25 @@ function season(){var q=Q.get("season");if(/^(spring|summer|autumn|winter)$/.tes
 function wxNow(){if(wxMode!=="auto")return wxMode;var d=new Date(),k=d.getUTCFullYear()*1e4+(d.getUTCMonth()+1)*100+d.getUTCDate(),h=Math.floor(etHour()),x=hash(k,h);if(x%5===0)return season()==="winter"?"snow":"rain";if(x%7===3)return"wind";return"clear";}
 function isRain(){var w=wxNow();return w==="rain"||w==="snow";}
 function release(a){if(a.act&&taken[a.act]===a.id)delete taken[a.act];}
-function setAct(a,key,real,dur){if(a.act===key&&a.real===real&&(a.path.length||a.arrived))return;release(a);a.act=key;a.real=real;a.lastAct=key;a.arrived=false;a.until=now()+(dur||(28+Math.random()*24));
+/* v4-oss: light local activity state monitor (no library). Logs every activity transition and checks invariants:
+   R1 a bot whose verified status is working/blocked/queued/waiting sits at its own desk as a real activity;
+   R2 a bot without a verified real status never shows a real activity (fiction never looks like work);
+   R3 no two bots hold the same spot; R4 every path step is to a neighbouring tile.
+   A rule only counts as broken if it stays broken for more than 3 s (bots need time to react to a new status). */
+var FSM={log:[],n:0,viol:{},bad:[],checks:0};
+function fsmState(a,key,real){if(real)return key&&key===a.desk?"work":"real-pod";if(!key)return"idle";if(a.ev)return"event";if(key==="patrol"||key==="deliver"||key==="wander")return key;if(/^pod\d/.test(key))return"rest";return"leisure";}
+function fsmNote(a,key,real){FSM.n++;var to=fsmState(a,key,real),from=a._fs||"idle";a._fs=to;FSM.log.push({t:+now().toFixed(1),id:a.id,from:from,to:to,act:key,st:live(a).st});if(FSM.log.length>300)FSM.log.shift();}
+function fsmCheck(){try{fsmCheck0();}catch(e){FSM.err=String(e);}}
+function fsmCheck0(){if(typeof actors==="undefined"||!actors.length)return;FSM.checks++;var t=now(),seen={},cur={};
+ bots().forEach(function(a){if(a.id==="clubby")return;var L=live(a),st=L.st,work=st==="working"||st==="blocked"||st==="queued"||st==="waiting";
+  if(work&&!(a.act===a.desk&&a.real))cur[a.id+"|R1"]=1;
+  if(a.real&&!isReal(a))cur[a.id+"|R2"]=1;
+  if(a.act&&SP[a.act]&&!/^(patrol|deliver|wander)$/.test(a.act)){if(seen[a.act])cur[a.id+"|R3|"+a.act]=1;seen[a.act]=a.id;}
+  var px=Math.floor(a.X),py=Math.floor(a.Y);for(var i=0;i<a.path.length;i++){var q=a.path[i];if(i>0&&(Math.abs(q[0]-a.path[i-1][0])>1||Math.abs(q[1]-a.path[i-1][1])>1)){cur[a.id+"|R4"]=1;break;}}});
+ for(var k in FSM.viol)if(!cur[k])delete FSM.viol[k];
+ for(k in cur){if(!FSM.viol[k])FSM.viol[k]=t;else if(t-FSM.viol[k]>3&&FSM.bad.indexOf(k)<0){FSM.bad.push(k);if(FSM.bad.length>50)FSM.bad.shift();}}}
+setInterval(fsmCheck,1000);
+function setAct(a,key,real,dur){if(a.act===key&&a.real===real&&(a.path.length||a.arrived))return;fsmNote(a,key,real);release(a);a.act=key;a.real=real;a.lastAct=key;a.arrived=false;a.until=now()+(dur||(28+Math.random()*24));
  if(!real&&key){a.hist.unshift(key);a.hist.length=Math.min(a.hist.length,4);}
  if(key==="patrol"){a.leg=0;a.route=W.patrol;nextLeg(a);return;}if(key==="deliver"){a.leg=0;a.route=W.deliver.slice().sort(function(){return Math.random()-.5;});nextLeg(a);return;}
  if(key==="wander"){var t;for(var i=0;i<40;i++){t=[Math.floor(Math.random()*MW),Math.floor(Math.random()*MH)];if(walkT(t[0],t[1])&&!BAT[t[0]*64+t[1]])break;}routeTo(a,t[0]+.5,t[1]+.5,t);return;}
@@ -513,7 +552,7 @@ window.V3={ready:false,botList:function(v){botList(v);return!$("botlist").hidden
  route:function(s,t,dog){var p=astar(s,t,dog);return p?p.length:null;},spots:function(){var o={};W.spots.forEach(function(s){var p=astar([16,24],s.t);o[s.id]=p?p.length:null;});return o;},
  cam:function(x,y,s){if(s)userZoom=S=s;var p=wp(x,y,0);camX=Math.round(app.screen.width/2-p.x*S);camY=Math.round(app.screen.height/2-p.y*S);tgt=null;apply();},
  stats:function(){var n=0,r=0;(function c(o){n++;if(o.renderable&&o.visible)r++;(o.children||[]).forEach(c);})(app.stage);return{objects:n,renderableish:r,renderer:app.renderer.type===PIXI.RENDERER_TYPE.WEBGL?"webgl":app.renderer.type===PIXI.RENDERER_TYPE.CANVAS?"canvas":"other",reason:window.V3R?V3R.reason:"",tint:tintKey,S:S};},
- confetti:confetti,tile:function(x,y){return tileAt(x,y);},walk:function(x,y,d){return walkT(x,y,d);},step:function(a,b,c,d){return canStep(a,b,c,d);},fade:function(id){return buildings[id].fade;},bridges:function(){return BRIDGES.length;},nBuildings:function(){return BLD.length;},inside:function(x,y){var b=BAT[x*64+y];return b?b.id:null;}};
+ confetti:confetti,tile:function(x,y){return tileAt(x,y);},walk:function(x,y,d){return walkT(x,y,d);},step:function(a,b,c,d){return canStep(a,b,c,d);},astar:function(s,t,dog){return astar(s,t,dog);},astarRef:function(s,t,dog){return astarRef(s,t,dog);},fsmProbe:function(id){var a=byId(id);if(!a)return false;a.real=true;fsmCheck();return Object.keys(FSM.viol).filter(function(k){return k.indexOf(id+"|")===0;});},fsm:function(){var c={};FSM.log.forEach(function(e){var k=e.from+">"+e.to;c[k]=(c[k]||0)+1;});return{err:FSM.err||null,transitions:FSM.n,checks:FSM.checks,broken:FSM.bad.slice(),pending:Object.keys(FSM.viol),counts:c,last:FSM.log.slice(-8)};},worldData:function(){return window.V3._w0?JSON.parse(window.V3._w0):null;},walkHash:function(dog){var h=0,x,y;for(x=0;x<MW;x++)for(y=0;y<MH;y++)if(walkT(x,y,dog))h=(h*31+x*64+y+1)|0;return h;},grid:function(){return[MW,MH];},fade:function(id){return buildings[id].fade;},bridges:function(){return BRIDGES.length;},nBuildings:function(){return BLD.length;},inside:function(x,y){var b=BAT[x*64+y];return b?b.id:null;}};
 }
 /* ---------------- renderer selection: WebGL first, Canvas 2D fallback, then a still picture ---------------- */
 (function(){var Q=new URLSearchParams(location.search),want=(Q.get("renderer")||"").toLowerCase();

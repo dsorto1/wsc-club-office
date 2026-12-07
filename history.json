@@ -2,6 +2,14 @@
  "started": "2026-12-06T19:28:04Z",
  "events": [
   {
+   "t": "2026-12-07T18:31:00Z",
+   "id": "juno",
+   "name": "Juno",
+   "from": "sleeping",
+   "to": "working",
+   "task": "Working on a job"
+  },
+  {
    "t": "2026-12-07T09:09:00Z",
    "id": "juno",
    "name": "Juno",
@@ -54,5 +62,5 @@
   }
  ],
  "note": "Public activity log from the sanitized status feed: state changes and completed tasks (first names, short job titles only).",
- "generated": "2026-12-07T09:09:54Z"
+ "generated": "2026-12-07T18:31:27Z"
 }

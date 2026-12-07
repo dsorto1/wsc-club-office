@@ -11,6 +11,7 @@ PIXI.BaseTexture.defaultOptions.scaleMode=PIXI.SCALE_MODES.NEAREST;PIXI.settings
 var app;try{app=new PIXI.Application({resizeTo:window,backgroundAlpha:0,antialias:false,resolution:1,forceCanvas:CANVAS});}catch(e){if(!CANVAS&&window.V3fallback){V3fallback("WebGL could not start");}else if(window.V3static){V3static("The graphics renderer could not start");}else showErr("Graphics are not available here. The Ops view still works.");return;}
 CANVAS=app.renderer.type!==PIXI.RENDERER_TYPE.WEBGL;if(CANVAS&&PIXI.detectCompressedTextures&&PIXI.extensions){try{PIXI.extensions.remove(PIXI.detectCompressedTextures);}catch(e){}} /* PIXI 7 bug: compressed-texture detection needs a WebGL context */if(window.V3R){V3R.mode=CANVAS?"canvas":"webgl";if(CANVAS&&window.V3badge)V3badge();}
 $("stage").appendChild(app.view);
+if(window.V3hideStill)window.V3hideStill();
 if(!CANVAS)app.view.addEventListener("webglcontextlost",function(ev){ev.preventDefault();setTimeout(function(){if(app.renderer.context&&app.renderer.context.isLost){var u=new URL(location.href);u.searchParams.set("renderer","canvas");location.replace(u.toString());}},2500);},false);
 var A="assets/out/",W,MW,MH,TX={},ATL={};
 function wp(X,Y,Z){return{x:(X-Y)*16,y:(X+Y)*8-(Z||0)};}
@@ -517,9 +518,11 @@ window.V3={ready:false,botList:function(v){botList(v);return!$("botlist").hidden
  window.V3R={mode:"webgl",reason:""};
  function el(i){return document.getElementById(i);}
  window.V3badge=function(){var b=el("rmode");if(!b)return;b.textContent="Lightweight mode · "+(V3R.mode==="static"?"still picture":"Canvas 2D")+" (no WebGL)";b.title=V3R.reason;b.hidden=false;};
- window.V3static=function(why){V3R.mode="static";V3R.reason=why||"no renderer";var st=el("stage");if(st&&!st.querySelector("img.still")){var im=new Image();im.className="still";im.alt="Club Office campus (still picture)";im.src="assets/out/campus-still.jpg";st.appendChild(im);}V3badge();
-  var e=el("err");if(e){e.textContent="This browser cannot draw the live village, so a still picture of the campus is shown. Live status, the Ops view and History still work.";e.hidden=false;}};
- window.V3fallback=function(why){V3R.mode="canvas";V3R.reason=why;var s=document.createElement("script");s.src="vendor/pixi-legacy.min.js";s.onload=function(){try{V3main();}catch(e){console.error(e);V3static("Canvas renderer failed");}};s.onerror=function(){V3static("Canvas renderer did not load");};document.head.appendChild(s);};
+ function showStill(){var st=el("stage");if(st&&!st.querySelector("img.still")){var im=new Image();im.className="still";im.alt="Club Office campus";im.src="assets/out/campus-still.jpg";st.appendChild(im);}}
+ window.V3hideStill=function(){var st=el("stage"),im=st&&st.querySelector("img.still");if(im)im.remove();var e=el("err");if(e)e.hidden=true;};
+ window.V3static=function(why){V3R.mode="static";V3R.reason=why||"no renderer";showStill();V3badge();
+  var e=el("err");if(e){e.textContent="The live village could not start, so a still picture of the campus is shown. Live status, the Ops view and History still work.";e.hidden=false;}};
+ window.V3fallback=function(why){V3R.mode="canvas";V3R.reason=why;showStill();var s=document.createElement("script");s.src="vendor/pixi-legacy.min.js";s.onload=function(){try{V3main();}catch(e){console.error(e);V3static("Canvas renderer failed");}};s.onerror=function(){V3static("Canvas renderer did not load");};document.head.appendChild(s);};
  function hasGL(){try{return!!(window.PIXI&&PIXI.utils&&PIXI.utils.isWebGLSupported());}catch(e){return false;}}
  if(want==="static"){V3static("forced by ?renderer=static");return;}
  if(want==="canvas"){V3fallback("forced by ?renderer=canvas");return;}

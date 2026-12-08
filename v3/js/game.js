@@ -4,7 +4,8 @@ function V3main(){"use strict";
 var $=function(i){return document.getElementById(i);};
 var Q=new URLSearchParams(location.search);
 var CANVAS=!!(window.V3R&&V3R.mode==="canvas");
-var RM=(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)||Q.get("rm")==="1";
+/* reduced motion: prefers-reduced-motion, ?rm=1 or the Motion toggle (js/power.js); kept in a variable so the toggle applies live */
+var RM=window.COPower?COPower.rm():((window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)||Q.get("rm")==="1");
 function showErr(t){var e=$("err");e.textContent=t;e.hidden=false;}
 if(!window.PIXI){showErr("Game renderer did not load. The Ops view still works.");return;}
 PIXI.BaseTexture.defaultOptions.scaleMode=PIXI.SCALE_MODES.NEAREST;PIXI.settings.ROUND_PIXELS=true;
@@ -28,6 +29,9 @@ function canvasTint(r,g,b){var m=(r+g+b)/3,a=Math.max(0,Math.min(.62,(1-m)*2.1))
 /* ---------------- load ---------------- */
 var CORE=["tiles","tiles2","atlas-props","mountains-R0","mountains-R1","mountains-L0","mountains-L1","shadow"];
 var WINDOW_DOG=[6,16];
+/* Phase A: the "playing with Bravo" spot. It used to be [43,43], directly behind the bot at bravo-play2 (43.6,44.2), so the bot hid him (audit shot 09).
+   [45,43] is beside the play spots, in front of bravo-play1 and level with bravo-play2. */
+var BRAVO_EVENT_TILE=[45,43];
 var SHEETS=["pierce-nopigeon","emi","lumi","axel","copi","plata","pierce","hermes","quest","claw","clubby","bravo","surge"];
 var t0=performance.now();
 /* Tiled map support (v4-oss): ?map=tmj loads the Tiled export and converts it in the browser.
@@ -167,7 +171,7 @@ var PERS={emilia:{w:{sketch:5,"cafe-counter":2,koi1:2,fountain1:1,"tree-shade":1
  lumi:{w:{"lumi-bench":4,"cafe-counter":4,terrace1:3,"cafe-seat1":2,fountain2:2,picnic1:2,kitchen:1},soc:{coffee:4,meal:3,gaming:1,bravo:2,walk:2},fav:"Social; coffee at the Cafe, and her own lantern-lit bench by the koi pond where she watches the posts go out"},
  dealer:{w:{garage:4,lift:6,yoga:3,picnic2:1,"office-coffee":1,"walk-park":1},soc:{coffee:1,meal:3,gaming:2,bravo:2,walk:3},fav:"Energetic; lives at the Gym and tinkers in his garage next to it (Prius on the lift)"},
  rental:{w:{carport:4,water1:5,water2:4,water3:3,koi2:1,kitchen:1},soc:{coffee:1,meal:2,gaming:1,bravo:3,walk:1},fav:"Gardener; tends the plots and checks on the Priuses in his carport. Wears a copilot headset"},
- finance:{w:{counting:5,"read-chair":6,"bench-park":3,"cafe-counter":1,hammock1:1},soc:{coffee:1,meal:2,gaming:.3,bravo:1,walk:.5},fav:"Studious; reads in the Library and tallies the day in his silver-roofed counting house"},
+ finance:{w:{counting:5,"read-chair":6,"bench-park":3,"cafe-counter":1,hammock1:1},soc:{coffee:1,meal:2,gaming:.3,bravo:1,walk:.5},fav:"Studious; reads in the Library and tallies the day in the silver-roofed counting house"},
  postman:{w:{"post-office":4,patrol:6,fountain1:1,"office-coffee":1},soc:{coffee:1,meal:1,gaming:.5,bravo:2,walk:1},fav:"Security and mail; patrols the campus every night, sorts mail at the post-office corner, satchel over his shoulder"},
  hermes:{w:{deliver:6,"cafe-seat1":1,terrace2:1,game3:1},soc:{coffee:2,meal:1,gaming:1,bravo:1,walk:1},fav:"Messenger; always on the move"},
  quest:{w:{falls:4,dock1:4,dock2:1,hammock2:1,koi2:1,"walk-terrace":1},soc:{coffee:1,meal:1,gaming:1,bravo:1,walk:3},fav:"Explorer; waterfalls, docks and trails"},
@@ -198,7 +202,7 @@ function makeActors(){W.spots.forEach(function(s){SP[s.id]=s;});
  surge=new Actor("surge","Surge","surge");surge.c.visible=false;surge.on=false;surge.next=now()+(Q.get("surge")==="1"?1:60+Math.random()*120);surge.X=25.5;surge.Y=35.5;
  surge.glow=new PIXI.Sprite(GLOWT);surge.glow.anchor.set(.5);surge.glow.tint=0xb388ff;surge.glow.scale.set(.6);surge.glow.alpha=0;lights.addChild(surge.glow);
  actors.forEach(function(a){function gl(t,sc){var g=new PIXI.Sprite(GLOWT);g.anchor.set(.5);g.tint=t;g.scale.set(sc);g.alpha=0;g.blendMode=PIXI.BLEND_MODES.ADD;a.c.addChild(g);return g;}if(a.id==="lumi"){a.chest=gl(0xffd98a,.28);a.fly=gl(0xd9ff70,.2);}if(a.id==="finance")a.visor=gl(0x6dffb0,.42);if(a.id==="postman"){a.pvisor=gl(0xffb14a,.36);var t2=PIXI.Texture.from(A+"pierce-nopigeon-sheet.png");a.F1=a.F;a.F2=[];for(var r2=0;r2<4;r2++)for(var c2=0;c2<8;c2++)a.F2.push(sub(t2,[c2*64,r2*64,64,64]));}if(a.id==="postman"){a.torch=new PIXI.Sprite(GLOWT);a.torch.anchor.set(.5);a.torch.scale.set(.9);a.torch.tint=0xfff3c4;a.torch.alpha=0;lights.addChild(a.torch);}});
- window.OPS&&OPS.on(function(ev){if(ev.type==="state"){var nm=OPS.name(ev.id),L={working:"started working",blocked:"needs help",available:"is free",queued:"has a job queued",waiting:"is waiting",offline:"went offline",unknown:"has an unrecognised state",stale:"has a stale status",stale:"status is stale"};if(ev.to!=="stale"&&ev.from!=="stale")toast("Live: "+nm+" "+(L[ev.to]||ev.to)+(ev.task&&(ev.to==="working"||ev.to==="blocked")?" \u2014 "+ev.task:""));}if(ev.type==="done"){var a=byId(ev.id);if(a)a.doneUntil=now()+3500;noteDone();}if(ev.type==="update"||ev.type==="state")decideAll(ev.type==="state");});
+ window.OPS&&OPS.on(function(ev){if(ev.type==="state"){var nm=OPS.name(ev.id),L={working:"started working",blocked:"needs help",available:"is idle (no open job)",notconnected:"is not connected",queued:"has a job queued",waiting:"is waiting",offline:"went offline",unknown:"has an unrecognised state",stale:"has a stale status",stale:"status is stale"};if(ev.to!=="stale"&&ev.from!=="stale")toast("Live: "+nm+" "+(L[ev.to]||ev.to)+(ev.task&&(ev.to==="working"||ev.to==="blocked")?" \u2014 "+ev.task:""));}if(ev.type==="done"&&ev.verified){var a=byId(ev.id);if(a)a.doneUntil=now()+3.5;noteDone();} /* Phase A fix: now() is in SECONDS; the old +3500 kept the Done bubble and celebrate pose up for ~58 min */ /* Phase A: celebrate only on a verified-complete signal, never on a session going quiet */if(ev.type==="update"||ev.type==="state")decideAll(ev.type==="state");});
  decideAll(true);fillFind();}
 function byId(id){for(var i=0;i<actors.length;i++)if(actors[i].id===id)return actors[i];return null;}
 function bots(){return actors.filter(function(a){return BOTS.some(function(b){return b[0]===a.id;});});}
@@ -224,6 +228,11 @@ function season(){var q=Q.get("season");if(/^(spring|summer|autumn|winter)$/.tes
 function wxNow(){if(wxMode!=="auto")return wxMode;var d=new Date(),k=d.getUTCFullYear()*1e4+(d.getUTCMonth()+1)*100+d.getUTCDate(),h=Math.floor(etHour()),x=hash(k,h);if(x%5===0)return season()==="winter"?"snow":"rain";if(x%7===3)return"wind";return"clear";}
 function isRain(){var w=wxNow();return w==="rain"||w==="snow";}
 function release(a){if(a.act&&taken[a.act]===a.id)delete taken[a.act];}
+/* reliability (pod1 fix): atomic spot reservation. A spot belongs to one bot. A claim succeeds only if the spot is free, already ours,
+   or its recorded holder no longer has it as its activity (stale entry). Cached pod choices are re-validated before use. */
+function holder(key){var o=taken[key];if(!o)return null;var b=byId(o);return b&&b.act===key?o:null;}
+function reserve(a,key){var o=holder(key);if(o&&o!==a.id)return false;taken[key]=a.id;return true;}
+function podFor(a){var k=a.podKey;if(k){var h=holder(k);if(!h||h===a.id)return k;}return a.podKey=freePod(a);}
 /* v4-oss: light local activity state monitor (no library). Logs every activity transition and checks invariants:
    R1 a bot whose verified status is working/blocked/queued/waiting sits at its own desk as a real activity;
    R2 a bot without a verified real status never shows a real activity (fiction never looks like work);
@@ -246,7 +255,7 @@ function setAct(a,key,real,dur){if(a.act===key&&a.real===real&&(a.path.length||a
  if(!real&&key){a.hist.unshift(key);a.hist.length=Math.min(a.hist.length,4);}
  if(key==="patrol"){a.leg=0;a.route=W.patrol;nextLeg(a);return;}if(key==="deliver"){a.leg=0;a.route=W.deliver.slice().sort(function(){return Math.random()-.5;});nextLeg(a);return;}
  if(key==="wander"){var t;for(var i=0;i<40;i++){t=[Math.floor(Math.random()*MW),Math.floor(Math.random()*MH)];if(walkT(t[0],t[1])&&!BAT[t[0]*64+t[1]])break;}routeTo(a,t[0]+.5,t[1]+.5,t);return;}
- var s=SP[key];taken[key]=a.id;if(!routeTo(a,s.X,s.Y,s.t)){delete taken[key];a.act=null;a.until=now()+1;}}
+ var s=SP[key];if(!s||!reserve(a,key)){a.act=null;a.until=now()+1;return;}if(!routeTo(a,s.X,s.Y,s.t)){delete taken[key];a.act=null;a.until=now()+1;}}
 function nextLeg(a){var p=a.route[a.leg%a.route.length];a.leg++;routeTo(a,p[0]+.5,p[1]+.5,p);a.legUntil=0;}
 /* personal leisure: personality weight x time-of-day routine x weather x nearby bots x no-repeat history */
 function spotScore(a,k,base){var s=SP[k],h=etHour(),w=base;if(!s)return w;
@@ -259,12 +268,12 @@ function spotScore(a,k,base){var s=SP[k],h=etHour(),w=base;if(!s)return w;
  var i=a.hist.indexOf(k);if(i===0)w*=.08;else if(i===1)w*=.3;else if(i>1)w*=.6;return w;}
 function pickLeisure(a){var P=PERS[a.id],w={},k;for(k in P.w){if(k==="patrol"||k==="deliver"){if(!isRain()||Math.random()<.4)w[k]=P.w[k]*(a.hist[0]===k?.3:1);continue;}if(SP[k]&&(!taken[k]||taken[k]===a.id))w[k]=spotScore(a,k,P.w[k]);}
  w.wander=isRain()?.1:.5;var tot=0;for(k in w)tot+=w[k];var x=Math.random()*tot;for(k in w){x-=w[k];if(x<=0)return k;}return"wander";}
-function freePod(a){for(var i=1;i<=9;i++){var k="pod"+i;if(!taken[k]||taken[k]===a.id)return k;}return null;}
+function freePod(a){for(var i=1;i<=9;i++){var k="pod"+i,h=holder(k);if(!h||h===a.id)return k;}return null;}
 function decide(a,force){if(a.id==="clubby"||a.dog||a===surge)return;var L=live(a);
  if(L.st==="working"||L.st==="blocked"||L.st==="queued"||L.st==="waiting"){leaveEvent(a);setAct(a,a.desk,true,1e9);return;}
- if(L.st==="offline"&&L.why==="reported"){leaveEvent(a);var p0=a.podKey||(a.podKey=freePod(a));if(p0)setAct(a,p0,true,1e9);return;}
+ if(L.st==="offline"&&L.why==="reported"){leaveEvent(a);var p0=podFor(a);if(p0)setAct(a,p0,true,1e9);return;}
  if(a.ev)return;
- if(isNight()){if(a.id==="postman"){a.real=false;setAct(a,"patrol",false,90);return;}var pk=a.podKey||(a.podKey=freePod(a));if(pk){setAct(a,pk,false,60);return;}}
+ if(isNight()){if(a.id==="postman"){a.real=false;setAct(a,"patrol",false,90);return;}var pk=podFor(a);if(pk){setAct(a,pk,false,60);return;}}
  if(a.real||!a.act||force&&!a.act||now()>a.until){a.real=false;setAct(a,pickLeisure(a),false);}}
 function decideAll(force){if(!actors.length)return;bots().forEach(function(a){var wantReal=isReal(a);if(force||wantReal!==!!a.real)decide(a,true);});}
 var doneTimes=[];function noteDone(){var t=now();doneTimes=doneTimes.filter(function(x){return t-x<120;});doneTimes.push(t);if(doneTimes.length>=3){confetti();doneTimes=[];}}
@@ -289,17 +298,17 @@ function startEvent(k,force){var g=GROUPS[k];if(!g)return null;var cand=bots().f
  var cx=SP[set[0]].X,cy=SP[set[0]].Y;cand.forEach(function(a){a._s=(PERS[a.id].soc[k]||1)*(1+Math.random())-Math.hypot(a.X-cx,a.Y-cy)/30;});cand.sort(function(p,q){return q._s-p._s;});
  var n=Math.min(set.length,cand.length,k==="walk"?2:(k==="bravo"?2:2+Math.floor(Math.random()*(set.length-1))));if(n<g.min)return null;
  var ev={id:++evSeq,k:k,label:g.label,who:[],end:now()+g.dur[0]+Math.random()*(g.dur[1]-g.dur[0]),talkAt:now()+6,phase:0,set:set};
- for(var i=0;i<n;i++){var a=cand[i];a.ev=ev;ev.who.push(a);var key=set[i];if(taken[key]&&taken[key]!==a.id){var o=byId(taken[key]);if(o)release(o);}
+ for(var i=0;i<n;i++){var a=cand[i];a.ev=ev;ev.who.push(a);var key=set[i];if(taken[key]&&taken[key]!==a.id){var o=byId(taken[key]);if(o){release(o);if(o.act===key&&!o.real&&!o.ev){o.act=null;o.path=[];o.until=0;}}}
   if(k==="walk"&&i===1){var L=ev.who[0];a.real=false;release(a);a.act="meet";routeTo(a,L.X+.6,L.Y,[Math.floor(L.X),Math.floor(L.Y)]);a.arrived=false;a.until=ev.end;}
   else if(k==="walk"){release(a);a.act="meet-wait";a.path=[];a.arrived=true;a.until=ev.end;}
   else setAct(a,key,false,ev.end-now());}
- events.push(ev);if(k==="bravo"){dog.mode="event";dog.ev=ev;dog.until=ev.end;routeDog([43,43]);}return ev;}
+ events.push(ev);if(k==="bravo"){dog.mode="event";dog.ev=ev;dog.until=ev.end;routeDog(BRAVO_EVENT_TILE);}return ev;}
 function leaveEvent(a){var ev=a.ev;if(!ev)return;a.ev=null;ev.who=ev.who.filter(function(x){return x!==a;});}
 function endEvent(ev){events=events.filter(function(e){return e!==ev;});ev.who.forEach(function(a){a.ev=null;release(a);a.act=null;a.until=0;});if(dog.ev===ev){dog.ev=null;dog.mode="wander";dog.until=0;}}
 function socialTick(tn){
  if(isNight()&&events.length){events.slice().forEach(endEvent);decideAll(true);}
  events.slice().forEach(function(ev){if(tn>ev.end||ev.who.length<(GROUPS[ev.k].min)){endEvent(ev);return;}
-  if(ev.k==="walk"){var L=ev.who[0],F=ev.who[1];if(ev.phase===0&&!F.path.length&&Math.hypot(F.X-L.X,F.Y-L.Y)<1.6){ev.phase=1;ev.talkAt=tn;var s0=SP[ev.set[0]],s1=SP[ev.set[1]];setTimeout(function(){if(L.ev!==ev)return;L.act=ev.set[0];taken[ev.set[0]]=L.id;routeTo(L,s0.X,s0.Y,s0.t);L.arrived=false;F.act=ev.set[1];taken[ev.set[1]]=F.id;routeTo(F,s1.X,s1.Y,s1.t);F.arrived=false;},2600);}}
+  if(ev.k==="walk"){var L=ev.who[0],F=ev.who[1];if(ev.phase===0&&!F.path.length&&Math.hypot(F.X-L.X,F.Y-L.Y)<1.6){ev.phase=1;ev.talkAt=tn;var s0=SP[ev.set[0]],s1=SP[ev.set[1]];setTimeout(function(){if(L.ev!==ev)return;var h0=holder(ev.set[0]),h1=holder(ev.set[1]);if((h0&&h0!==L.id)||(h1&&h1!==F.id))return;L.act=ev.set[0];taken[ev.set[0]]=L.id;routeTo(L,s0.X,s0.Y,s0.t);L.arrived=false;F.act=ev.set[1];taken[ev.set[1]]=F.id;routeTo(F,s1.X,s1.Y,s1.t);F.arrived=false;},2600);}}
   var arrived=ev.who.filter(function(a){return!a.path.length;});
   if(GROUPS[ev.k].talk&&arrived.length>=2&&tn>ev.talkAt){var a=arrived[Math.floor(Math.random()*arrived.length)];a.talkUntil=tn+2.4;ev.talkAt=tn+3+Math.random()*3;}});
  if(tn>nextSocial){nextSocial=tn+18+Math.random()*14;if(events.length<2){var ks=Object.keys(GROUPS),tot=0,w={};ks.forEach(function(k){w[k]=groupWeight(k);tot+=w[k];});
@@ -320,7 +329,8 @@ function dogThink(){var t=now();if(dog.path.length||t<dog.until||dog.hold)return
  var outs=bots().filter(function(a){return!a.b&&!a.path.length&&!isReal(a);});
  if(r<.68&&outs.length){var b=outs[Math.floor(Math.random()*outs.length)];dog.mode="follow";dog.with=b;routeDog(nextTo(b));dog.hold=8;return;}
  var c=dog.tile(),tt;for(var i=0;i<30;i++){tt=[c[0]+Math.floor(Math.random()*13)-6,c[1]+Math.floor(Math.random()*13)-6];if(walkT(tt[0],tt[1],true))break;}dog.mode="wander";routeDog(tt);dog.hold=3+Math.random()*3;}
-function nextTo(b){var x=Math.floor(b.X),y=Math.floor(b.Y),N=[[-1,0],[0,1],[1,0],[0,-1],[-1,1],[1,1],[1,-1],[-1,-1]];for(var i=0;i<N.length;i++){var t=[x+N[i][0],y+N[i][1]];if(walkT(t[0],t[1],true)&&!BAT[t[0]*64+t[1]])return t;}return nearestWalk([x,y],true);}
+/* Phase A: Bravo picks a tile beside or in front of the bot first (X+Y >= the bot's), so the bot's sprite can't cover him */
+function nextTo(b){var x=Math.floor(b.X),y=Math.floor(b.Y),N=[[1,-1],[-1,1],[1,0],[0,1],[1,1],[-1,0],[0,-1],[-1,-1]];for(var i=0;i<N.length;i++){var t=[x+N[i][0],y+N[i][1]];if(walkT(t[0],t[1],true)&&!BAT[t[0]*64+t[1]])return t;}return nearestWalk([x,y],true);}
 function routeDog(tt){if(!walkT(tt[0],tt[1],true))tt=nearestWalk(tt,true);routeTo(dog,tt[0]+.5,tt[1]+.5,tt);dog.petDone=false;dog.arr=0;}
 function dogArrive(tn){if(dog.path.length)return;if(!dog.arr){dog.arr=tn;if(dog.mode==="window"||dog.mode==="pbench")heartAt(dog);}if(dog.hold){dog.until=tn+dog.hold;dog.hold=0;}var since=tn-dog.arr;
  if(dog.mode==="follow"&&dog.with&&!dog.petDone){dog.petDone=true;var b=dog.with;dog.flip=b.X<dog.X;if(!b.path.length&&!isReal(b)&&Math.hypot(b.X-dog.X,b.Y-dog.Y)<1.8){b.petUntil=tn+2.6;b.faceL=b.X>dog.X;}dog.pose=13;dog.poseUntil=tn+2.6;heartAt(dog);if(Math.random()<.3){setTimeout(function(){dog.pose=16;dog.poseUntil=now()+2;},2600);}}}
@@ -407,10 +417,12 @@ function closeCard(){var c=$("card");if(c.hidden)return false;c.hidden=true;if(l
 var lastFocus=null;function openCard(){var c=$("card");c.innerHTML="";$("ops").hidden=true;var x=el("button","x",c,"X");x.setAttribute("aria-label","Close card");x.title="Close (Esc)";x.onclick=closeCard;c.hidden=false;
  if(kbMode){var ae=document.activeElement;if(ae&&ae!==document.body&&ae.offsetParent!==null)lastFocus=ae;setTimeout(function(){try{x.focus();}catch(e){}},0);}return c;}
 function btn(p,t,f){var b=el("button","btn",p,t);b.style.color="#0d1630";b.style.background="#fff";b.style.borderColor="#0d1630";b.style.margin="2px";b.onclick=f;return b;}
-function doing(a){var L=live(a),s=a.act&&SP[a.act];if(a.ev&&!a.real)return a.ev.label+(a.ev.who.length>1?" with "+a.ev.who.filter(function(x){return x!==a;}).map(function(x){return x.name;}).join(", "):"");if(a.act==="patrol"&&isNight())return"night patrol with a flashlight";if(a.id==="clubby")return"hosting at Reception";if(a.act==="patrol")return"patrolling the campus";if(a.act==="deliver")return"walking a delivery route";if(a.act==="wander")return"taking a walk";
- if(a.real&&L.st==="working")return"working "+(s?s.label:"");if(a.real&&L.st==="offline"&&L.why==="reported")return"offline, resting in the Bunk House";if(a.real)return OPS.label[L.st]+" "+(s?s.label:"");return s?s.label:"walking";}
+/* Phase A: say "walking to ..." until the bot has actually arrived (it used to say "at the desk" while still walking) */
+function toward(s){var l=s&&s.label||"";return/^at /.test(l)?"walking to "+l.slice(3):l?"on the way, next: "+l:"walking";}
+function doing(a){var L=live(a),s=a.act&&SP[a.act],mv=a.path.length>0;if(a.ev&&!a.real)return(mv?"on the way, next: ":"")+a.ev.label+(a.ev.who.length>1?" with "+a.ev.who.filter(function(x){return x!==a;}).map(function(x){return x.name;}).join(", "):"");if(a.act==="patrol"&&isNight())return"night patrol with a flashlight";if(a.id==="clubby")return"hosting at Reception";if(a.act==="patrol")return"patrolling the campus";if(a.act==="deliver")return"walking a delivery route";if(a.act==="wander")return"taking a walk";
+ if(a.real&&L.st==="working")return mv?toward(s)+" to work":"working "+(s?s.label:"");if(a.real&&L.st==="offline"&&L.why==="reported")return mv?"heading to the Bunk House (offline)":"offline, resting in the Bunk House";if(a.real)return OPS.label[L.st]+" "+(mv?"("+toward(s)+")":(s?s.label:""));return mv?toward(s):(s?s.label:"walking");}
 function buildingCard(id){var b=buildings[id],c=openCard();el("h3","",c,b.name);el("div","mut",c,"Roof and front walls lifted. Tap furniture to inspect it.");
- el("h4","",c,"Rooms and who is inside");var ul=el("ul","",c);b.rooms.forEach(function(r){var inn=actors.filter(function(a){var t=a.tile();return!a.dog&&ROOM[t[0]*64+t[1]]===r.id&&BAT[t[0]*64+t[1]]===b;});var li=el("li","",ul);el("b","",li,r.name+": ");li.appendChild(document.createTextNode(inn.length?inn.map(function(a){return a.name+(a.id==="clubby"?" (host)":(a.real?" ("+OPS.label[live(a).st]+")":" (leisure)"));}).join(", "):"nobody right now"));});
+ el("h4","",c,"Rooms and who is inside");var ul=el("ul","",c);b.rooms.forEach(function(r){var inn=actors.filter(function(a){var t=a.tile();return!a.dog&&ROOM[t[0]*64+t[1]]===r.id&&BAT[t[0]*64+t[1]]===b;});var li=el("li","",ul);el("b","",li,r.name+": ");li.appendChild(document.createTextNode(inn.length?inn.map(function(a){return a.name+(a.id==="clubby"?" (host)":(a.real?" ("+OPS.label[live(a).st]+")":" (simulated leisure)"));}).join(", "):"nobody right now"));});
  el("h4","",c,"Objects");var box=el("div","",c);W.furn.filter(function(f){return f.b===id&&f.obj;}).forEach(function(f){var o=OBJ[f.obj];if(o&&!box.querySelector('[data-o="'+f.obj+'"]')){var bt=btn(box,o[0],function(){objCard(f.obj,id);});bt.dataset.o=f.obj;}});
  if(!box.children.length)el("div","mut",box,"Nothing selectable here yet.");}
 var OBJ={"window-seat":["Holt's window seat","A library window seat, Holt's wish. Bravo comes by the window to visit."],"desk-holt":["Holt's desk","A red pencil, a \"not yet\" stamp, a lamp and a small pet crab. Holt's wish. No headset: he says he already lives in one."],corkboard:["Lumi's corkboard","Colourful sticky notes, one per scheduled post (decor, not live data), and a tiny desk lamp. Lumi's wish."],"keyboard-axel":["Axel's key board","A wall board full of little tagged keys, and a pile of title folders on his desk (decor, not live data). Axel's wish."],"keyrack-copi":["Copi's key rack","Tiny tagged car keys on the wall by his desk (decor). Copi's wish."],"mc-screens":["Mission screens","Wall of screens. Phase 3 will show live jobs from status.json here."],"mc-console":["Console","Pierce's station while status.json says he is working."],"desk-hermes":["Dispatch desk","Juno' desk; used only for real work."],
@@ -436,10 +448,10 @@ function areaCard(k,d){var o=AREA[k];if(!o)return;var c=openCard();el("h3","",c,
 function charCard(a){var c=openCard();el("h3","",c,a.name+(a.id==="clubby"?" (host)":""));
  if(a.id==="clubby"){el("div","",c,"Clubby is the club host character. Not a bot in status.json, so it has no live status.");el("h4","",c,"Doing now");var d0=el("div","",c,"Hosting at Reception");el("span","tag sim",d0,"simulated");return;}
  var L=live(a);el("h4","",c,"Live status (status.json)");var d=el("div","",c);el("span","dot "+L.st,d);d.appendChild(document.createTextNode(OPS.label[L.st]+(L.task?": "+L.task:"")));
- var cur=OPS.current(a.id);if(L.st==="working"&&cur)el("div","mut",c,"Started "+OPS.fmt(cur.start));if(L.why==="missing")el("div","mut",c,"Not reported in status.json.");else if(L.st==="stale"&&L.why==="feed")el("div","mut",c,"Status feed paused; this may be out of date.");else if(L.note)el("div","mut",c,L.note);
- el("h4","",c,"Doing now");var dn=el("div","",c,doing(a));if(!a.real)el("span","tag sim",dn,"simulated leisure");
+ var si=OPS.startInfo?OPS.startInfo(a.id):null;if(si)el("div","mut",c,si.src==="browser"?"Start time not reported; first seen working by this page at "+OPS.fmt(si.t):"Started "+(OPS.when?OPS.when(si.t):OPS.fmt(si.t))+(si.src==="feed"?" (reported by the status feed)":" (recorded by the status sync, within about 5 min)"));if(L.why==="missing")el("div","mut",c,"Not reported in status.json.");else if(L.st==="stale"&&L.why==="feed")el("div","mut",c,"Status feed paused; this may be out of date.");else if(L.note)el("div","mut",c,L.note);
+ el("h4","",c,"Doing now");var dn=el("div","",c,doing(a));el("span","tag "+(a.real?"real":"sim"),dn,a.real?"real work (status feed)":"simulated leisure");
  el("h4","",c,"Desk");el("div","",c,SP[a.desk]?SP[a.desk].label:"-");
- el("h4","",c,"Completed tasks");var ul=el("ul","",c),H=OPS.history(a.id);if(!H.length)el("li","",ul,"None recorded yet.");H.slice(0,5).forEach(function(j){var li=el("li","",ul,String(j.task)+" - "+(OPS.when?OPS.when(j.end):OPS.fmt(j.end)));if(j.src)el("span","tag"+(j.src==="local"?" sim":""),li,j.src==="sync"?"recorded":"this browser");});
+ el("h4","",c,"Completed tasks (verified)");var ul=el("ul","",c),H=OPS.history(a.id);if(!H.length)el("li","",ul,L.st==="notconnected"?"None. Not connected, so no tasks can be seen.":"None verified yet.");H.slice(0,5).forEach(function(j){var li=el("li","",ul,String(j.task)+" - "+(OPS.when?OPS.when(j.end):OPS.fmt(j.end)));if(j.src)el("span","tag"+(j.src==="local"?" sim":""),li,j.src==="sync"?"recorded":"this browser");});
  if(OPS.hist)btn(c,"Full history",function(){OPS.hist(true);});
  el("h4","",c,"Personality");el("div","",c,PERS[a.id].fav);el("div","mut",c,"Weather: "+wxNow()+" (simulated) \u00b7 Season: "+season());}
 /* ---------------- main loop ---------------- */
@@ -513,7 +525,7 @@ document.addEventListener("keydown",function(e){var t=e.target,typing=t&&(/^(INP
  if((k==="b"||k==="B")&&!inList){botList(true);e.preventDefault();}});
 function botList(show){var bl=$("botlist"),bb=$("bBots");if(!bl)return;if(show===undefined)show=bl.hidden;bl.hidden=!show;if(bb){bb.setAttribute("aria-expanded",show?"true":"false");bb.classList.toggle("on",show);}if(!show){if(bb)bb.focus();return;}
  bl.innerHTML="";el("h3","",bl,"Bots in the village");var ul=el("ul","",bl);actors.filter(function(a){return!a.dog&&a!==surge;}).concat(dog?[dog]:[]).forEach(function(a){var li=el("li","",ul),b=el("button","btn",li,a.name+(a.id==="clubby"?" (host)":""));
-  var L=a.dog||a.id==="clubby"?null:live(a);b.setAttribute("aria-label",a.name+(L?", status "+(L.st||"no data"):"")+". Show in the village");b.onclick=function(){jumpTo(a);};});
+  var L=a.dog||a.id==="clubby"?null:live(a);b.setAttribute("aria-label",a.name+(L?", status "+(OPS.label[L.st]||"no data"):"")+". Show in the village");b.onclick=function(){jumpTo(a);};});
  var f=ul.querySelector("button");if(f)f.focus();}
 (function(){var b=$("bBots");if(b)b.addEventListener("click",function(){botList();});})();
 var tagBuilt=false;function buildTempTag(){if(tagBuilt)return;tagBuilt=true;
@@ -537,8 +549,11 @@ function particles(dt){if(RM)return;var night=isNight()||todMode==="night";var f
  petals.forEach(function(p){p.ph+=dt*(windy?4:2);p.x+=(p.vx*(windy?5:1)+Math.sin(p.ph)*6)*dt;p.y+=p.vy*dt;if(p.y>vy+vh||p.x>vx+vw||p.x<vx-20||p.y<vy-40){p.x=vx+Math.random()*vw;p.y=vy-10;}});
  var nf=night&&!snowy?Math.round(partBudget*.6):0;while(flies.length<nf){var q=new PIXI.Sprite(FT);q.anchor.set(.5);q.blendMode=PIXI.BLEND_MODES.ADD;var c=[[46,31],[28,12],[47,18],[20,25],[40,28]][flies.length%5];var w2=wp(c[0]+Math.random()*4-2,c[1]+Math.random()*4-2,10);q.bx=w2.x;q.by=w2.y;q.ph=Math.random()*6;lights.addChild(q);flies.push(q);}
  while(flies.length>nf)lights.removeChild(flies.pop());flies.forEach(function(q){q.ph+=dt;q.x=q.bx+Math.sin(q.ph*.7)*14;q.y=q.by+Math.cos(q.ph*.9)*8;q.alpha=.5+.5*Math.sin(q.ph*3);});}
-document.addEventListener("visibilitychange",function(){if(document.hidden)app.ticker.stop();else app.ticker.start();});
-window.V3={ready:false,botList:function(v){botList(v);return!$("botlist").hidden;},kb:function(){return kbMode;},camPos:function(){return[Math.round(camX),Math.round(camY),S];},sound:function(){sndToggle();return SND.on;},focusBot:focusBot,boardText:function(){return boardTxt?boardTxt.text:null;},openJobs:openJobs,boardCard:function(){objCard("board","hq");return $("card").textContent;},toasts:function(){return[].map.call(document.querySelectorAll("#toasts .toast"),function(d){return d.textContent;});},looks:function(){var L=byId("lumi"),P=byId("finance"),Q=byId("postman");return{chest:L&&L.chest?+L.chest.alpha.toFixed(2):null,fly:L&&L.fly?+L.fly.alpha.toFixed(2):null,visor:P&&P.visor?+P.visor.alpha.toFixed(2):null,pierceNoPigeon:Q?Q.F===Q.F2:null,roofPigeon:roofPigeon?roofPigeon.s.visible:null};},dogCover:function(){var d0=dog.c.getBounds(),d={left:d0.left,right:d0.right,top:d0.top,bottom:d0.top+d0.height*.6},A2=(d.right-d.left)*(d.bottom-d.top),o=[];props.concat(furnSprites).forEach(function(p){var s=p.s;if(!s||!s.renderable||!s.visible||s.alpha<.5||s.parent!==dog.c.parent||s.zIndex<=dog.c.zIndex)return;var b=s.getBounds(),w=Math.min(b.right,d.right)-Math.max(b.left,d.left),h=Math.min(b.bottom,d.bottom)-Math.max(b.top,d.top);if(w>0&&h>0&&w*h>A2*.25)o.push((p.d&&p.d.n)||(p.f&&p.f.n)||"?");});return o;},windowDog:WINDOW_DOG,event:function(k){var e=startEvent(k,true);return e?{k:e.k,who:e.who.map(function(a){return a.id;}),spots:e.who.map(function(a){return a.act;})}:null;},
+/* hidden-tab pause, idle frame cap and the Motion toggle live in js/power.js (Phase F) */
+if(window.COPower)COPower.attach(app,{onRM:function(v){RM=v;fx.visible=!v;}});else document.addEventListener("visibilitychange",function(){if(document.hidden)app.ticker.stop();else app.ticker.start();});
+window.V3={ready:false,doing:function(id){var a=byId(id);if(!a||a.dog||a===surge)return null;if(a.id==="clubby")return{text:"hosting at Reception",real:false};return{text:doing(a),real:!!a.real,walking:a.path.length>0};},
+ dogCoverActors:function(){var d0=dog.sp.getBounds(),A2=d0.width*d0.height,o=[];if(!A2)return o;actors.forEach(function(a){if(a===dog||!a.c.visible||a.c.parent!==dog.c.parent||a.c.zIndex<=dog.c.zIndex)return;var b=a.sp.getBounds(),w=Math.min(b.right,d0.right)-Math.max(b.left,d0.left),h=Math.min(b.bottom,d0.bottom)-Math.max(b.top,d0.top);if(w>0&&h>0)o.push({id:a.id,frac:+(w*h/A2).toFixed(2)});});return o;},
+ power:function(){return window.COPower?COPower.state():null;},rm:function(){return RM;},botList:function(v){botList(v);return!$("botlist").hidden;},kb:function(){return kbMode;},camPos:function(){return[Math.round(camX),Math.round(camY),S];},sound:function(){sndToggle();return SND.on;},focusBot:focusBot,boardText:function(){return boardTxt?boardTxt.text:null;},openJobs:openJobs,boardCard:function(){objCard("board","hq");return $("card").textContent;},toasts:function(){return[].map.call(document.querySelectorAll("#toasts .toast"),function(d){return d.textContent;});},looks:function(){var L=byId("lumi"),P=byId("finance"),Q=byId("postman");return{chest:L&&L.chest?+L.chest.alpha.toFixed(2):null,fly:L&&L.fly?+L.fly.alpha.toFixed(2):null,visor:P&&P.visor?+P.visor.alpha.toFixed(2):null,pierceNoPigeon:Q?Q.F===Q.F2:null,roofPigeon:roofPigeon?roofPigeon.s.visible:null};},dogCover:function(){var d0=dog.c.getBounds(),d={left:d0.left,right:d0.right,top:d0.top,bottom:d0.top+d0.height*.6},A2=(d.right-d.left)*(d.bottom-d.top),o=[];props.concat(furnSprites).forEach(function(p){var s=p.s;if(!s||!s.renderable||!s.visible||s.alpha<.5||s.parent!==dog.c.parent||s.zIndex<=dog.c.zIndex)return;var b=s.getBounds(),w=Math.min(b.right,d.right)-Math.max(b.left,d.left),h=Math.min(b.bottom,d.bottom)-Math.max(b.top,d.top);if(w>0&&h>0&&w*h>A2*.25)o.push((p.d&&p.d.n)||(p.f&&p.f.n)||"?");});return o;},windowDog:WINDOW_DOG,event:function(k){var e=startEvent(k,true);return e?{k:e.k,who:e.who.map(function(a){return a.id;}),spots:e.who.map(function(a){return a.act;})}:null;},
  events:function(){return events.map(function(e){return{k:e.k,who:e.who.map(function(a){return a.id;}),spots:e.who.map(function(a){return a.act;}),arrived:e.who.filter(function(a){return!a.path.length;}).length};});},
  surge:function(){if(!surge)return null;if(arguments[0]==="now"){surge.next=0;if(arguments[1]!=null){surge.forceIdx=arguments[1];surge.on=false;}}return{on:!!surge.on,phase:surge.phase||null,X:+surge.X.toFixed(1),Y:+surge.Y.toFixed(1)};},
  weather:function(m){if(m){wxMode=m;var b=document.getElementById("wx");if(b)b.textContent=wxLabel();wxChanged();}return wxNow();},season:season,flock:function(){nextBirds=0;},atmos:function(){return{wx:wxNow(),season:season(),rain:rain.length,snow:snow.length,petals:petals.length,streaks:streaks.length,birds:birds.length,clouds:clouds.filter(function(c){return c.visible;}).length,flies:flies.length,stakes:stakes.length,smooth:smoothOn,sound:SND.on};},
@@ -554,18 +569,3 @@ window.V3={ready:false,botList:function(v){botList(v);return!$("botlist").hidden
  stats:function(){var n=0,r=0;(function c(o){n++;if(o.renderable&&o.visible)r++;(o.children||[]).forEach(c);})(app.stage);return{objects:n,renderableish:r,renderer:app.renderer.type===PIXI.RENDERER_TYPE.WEBGL?"webgl":app.renderer.type===PIXI.RENDERER_TYPE.CANVAS?"canvas":"other",reason:window.V3R?V3R.reason:"",tint:tintKey,S:S};},
  confetti:confetti,tile:function(x,y){return tileAt(x,y);},walk:function(x,y,d){return walkT(x,y,d);},step:function(a,b,c,d){return canStep(a,b,c,d);},astar:function(s,t,dog){return astar(s,t,dog);},astarRef:function(s,t,dog){return astarRef(s,t,dog);},fsmProbe:function(id){var a=byId(id);if(!a)return false;a.real=true;fsmCheck();return Object.keys(FSM.viol).filter(function(k){return k.indexOf(id+"|")===0;});},fsm:function(){var c={};FSM.log.forEach(function(e){var k=e.from+">"+e.to;c[k]=(c[k]||0)+1;});return{err:FSM.err||null,transitions:FSM.n,checks:FSM.checks,broken:FSM.bad.slice(),pending:Object.keys(FSM.viol),counts:c,last:FSM.log.slice(-8)};},worldData:function(){return window.V3._w0?JSON.parse(window.V3._w0):null;},walkHash:function(dog){var h=0,x,y;for(x=0;x<MW;x++)for(y=0;y<MH;y++)if(walkT(x,y,dog))h=(h*31+x*64+y+1)|0;return h;},grid:function(){return[MW,MH];},fade:function(id){return buildings[id].fade;},bridges:function(){return BRIDGES.length;},nBuildings:function(){return BLD.length;},inside:function(x,y){var b=BAT[x*64+y];return b?b.id:null;}};
 }
-/* ---------------- renderer selection: WebGL first, Canvas 2D fallback, then a still picture ---------------- */
-(function(){var Q=new URLSearchParams(location.search),want=(Q.get("renderer")||"").toLowerCase();
- window.V3R={mode:"webgl",reason:""};
- function el(i){return document.getElementById(i);}
- window.V3badge=function(){var b=el("rmode");if(!b)return;b.textContent="Lightweight mode · "+(V3R.mode==="static"?"still picture":"Canvas 2D")+" (no WebGL)";b.title=V3R.reason;b.hidden=false;};
- function showStill(){var st=el("stage");if(st&&!st.querySelector("img.still")){var im=new Image();im.className="still";im.alt="Club Office campus";im.src="assets/out/campus-still.jpg";st.appendChild(im);}}
- window.V3hideStill=function(){var st=el("stage"),im=st&&st.querySelector("img.still");if(im)im.remove();var e=el("err");if(e)e.hidden=true;};
- window.V3static=function(why){V3R.mode="static";V3R.reason=why||"no renderer";showStill();V3badge();
-  var e=el("err");if(e){e.textContent="The live village could not start, so a still picture of the campus is shown. Live status, the Ops view and History still work.";e.hidden=false;}};
- window.V3fallback=function(why){V3R.mode="canvas";V3R.reason=why;showStill();var s=document.createElement("script");s.src="vendor/pixi-legacy.min.js";s.onload=function(){try{V3main();}catch(e){console.error(e);V3static("Canvas renderer failed");}};s.onerror=function(){V3static("Canvas renderer did not load");};document.head.appendChild(s);};
- function hasGL(){try{return!!(window.PIXI&&PIXI.utils&&PIXI.utils.isWebGLSupported());}catch(e){return false;}}
- if(want==="static"){V3static("forced by ?renderer=static");return;}
- if(want==="canvas"){V3fallback("forced by ?renderer=canvas");return;}
- if(!window.PIXI||!hasGL()){V3fallback(window.PIXI?"WebGL is not available":"main renderer did not load");return;}
- V3main();})();

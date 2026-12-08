@@ -23,6 +23,10 @@ html,body{margin:0;height:100%;background:#0d1630;color:#fff;font-family:ui-mono
 .pill{position:absolute;transform:translate(-50%,-100%);background:#fff;color:var(--ink);border:2px solid var(--ink);border-radius:4px;padding:0 6px 0 4px;font-size:11px;font-weight:800;white-space:nowrap;display:flex;align-items:center;gap:4px;pointer-events:auto;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.4)}
 .pill i{width:8px;height:8px;background:#8a94b8;display:inline-block}
 .pill.working i{background:var(--green)}.pill.blocked i{background:#f59e0b}.pill.offline i{background:#fff;outline:1.5px solid #8a94b8}.pill.unknown i,.pill.stale i{background:transparent;outline:1.5px dashed #8a94b8}.pill.queued i,.pill.waiting i{background:#60a5fa}
+/* Phase A: not connected = greyed pill + a "no signal" icon (circle with a slash); never shown as available */
+.pill.notconnected{background:#e3e5ea;color:#5b6170;border-color:#5b6170;opacity:.82}
+.pill.notconnected i,.dot.notconnected{background:transparent!important;outline:0!important;border:1.5px solid #6b7280;border-radius:50%;box-sizing:border-box;position:relative;width:9px;height:9px}
+.pill.notconnected i::after,.dot.notconnected::after{content:"";position:absolute;left:3px;top:-1px;width:1.5px;height:9px;background:#6b7280;transform:rotate(45deg)}
 .pill.dog{background:#fff6e6}
 .bub{position:absolute;transform:translate(-50%,-100%);background:#fff;color:var(--ink);border:2px solid var(--ink);border-radius:4px;padding:1px 6px;font-size:11px;font-weight:800;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .bub.help{background:#fff4dc;border-color:#b45309;color:#b45309;font-size:14px}
@@ -35,6 +39,7 @@ html,body{margin:0;height:100%;background:#0d1630;color:#fff;font-family:ui-mono
 .panel ul{margin:0;padding:0;list-style:none}.panel li{font-size:12px;padding:3px 0;border-bottom:1px dashed rgba(20,40,75,.25)}
 .tag{display:inline-block;font-size:10px;font-weight:800;border:1.5px solid var(--ink);border-radius:3px;padding:0 4px;margin-left:4px}
 .tag.sim{border-style:dashed;opacity:.8}
+.tag.real{border-color:#1f8a4c;color:#1f8a4c}
 .mut{font-size:11px;opacity:.7}
 #back{position:fixed;left:10px;bottom:10px}
 #back[hidden]{display:none}
@@ -72,6 +77,9 @@ html,body{margin:0;height:100%;background:#0d1630;color:#fff;font-family:ui-mono
 #hud .btn:hover::before,#hud .btn:focus-visible::before,#back.btn:hover::before,#back.btn:focus-visible::before{opacity:1;animation:pxbob .5s steps(1) infinite}
 @keyframes pxbob{0%{transform:translateX(0)}50%{transform:translateX(2px)}}
 @media (prefers-reduced-motion:reduce){#hud .btn::before,#back.btn::before{animation:none!important}}
+body.rm #hud .btn::before,body.rm #back.btn::before{animation:none!important}
+/* Phase F: on wide screens the Motion toggle sits in the bottom-right corner so the toolbar stays on one row; on phones it is in the Menu window */
+@media (min-width:761px){#hud #motion{position:fixed;right:10px;bottom:10px;z-index:8;color:#fff;background:linear-gradient(180deg,#3047b0 0%,#1b2a7a 45%,#0e1752 100%);background-clip:padding-box;border:8px solid transparent;border-image:url(assets/ui/frame2x.png) 8 / 8px stretch;padding:0 8px;min-height:42px}#rmode{bottom:60px}}
 #hud .btn.on{background:none;color:var(--gold)}
 #hud .btn.on::after{content:"";position:absolute;left:22px;right:8px;bottom:5px;height:2px;background:var(--gold);box-shadow:2px 2px 0 #070b22}
 #hud .btn:focus-visible,#back.btn:focus-visible{outline:2px dashed var(--gold);outline-offset:-4px}
@@ -90,10 +98,12 @@ html,body,#stage,#labels .pill{cursor:default}
 .legkey{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;margin:6px 0 2px}.legkey span{white-space:nowrap}
 #find{display:none}
 @media (max-width:760px){
- #find{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:12;gap:6px;overflow-x:auto;padding:8px 8px 10px;background:rgba(14,23,82,.94);-webkit-overflow-scrolling:touch}
- #find button{flex:0 0 auto;border:0;border-radius:999px;background:#fff9ef;color:#14284b;font:700 14px/1 "Avenir Next",system-ui,sans-serif;padding:8px 12px;min-height:36px}
+ /* Phase A: the find bar wraps onto two short rows instead of running past the right edge (audit shot 13) */
+ #find{display:flex;flex-wrap:wrap;justify-content:center;position:fixed;left:0;right:0;bottom:0;z-index:12;gap:5px;overflow:hidden;max-width:100vw;box-sizing:border-box;padding:6px 6px calc(8px + env(safe-area-inset-bottom,0px));background:rgba(14,23,82,.94)}
+ #find button{flex:0 0 auto;border:0;border-radius:999px;background:#fff9ef;color:#14284b;font:700 12px/1 "Avenir Next",system-ui,sans-serif;padding:7px 9px;min-height:30px;min-width:44px}
  #find button.working{box-shadow:inset 0 0 0 2px #229454}
  #find button.sleeping,#find button.offline{color:#74766f}
+ #find button.notconnected{background:#d9dce3;color:#5b6170}
  #hud{gap:4px;padding:4px}
  #menuT{display:block}
  #hud .more{display:none}
@@ -124,6 +134,7 @@ html,body,#stage,#labels .pill{cursor:default}
    <button class="btn" id="bOps" aria-expanded="false" aria-controls="ops">Ops view</button>
    <button class="btn" id="wx" title="Simulated weather">Weather: auto</button>
    <button class="btn" id="snd" aria-pressed="false" title="Generated lo-fi music and nature sounds (off by default)">Sound: off</button>
+   <button class="btn" id="motion" aria-pressed="false" title="Reduce motion: no particles, bobbing or camera glides; lower frame rate">Motion: full</button>
   </div>
   <div class="grp win" role="group" aria-label="Zoom"><button class="btn" id="zOut" aria-label="Zoom out">-</button><button class="btn" id="zIn" aria-label="Zoom in">+</button></div>
  </div>
@@ -141,7 +152,9 @@ html,body,#stage,#labels .pill{cursor:default}
 <div id="rmode" role="status" hidden></div>
 <div id="find" aria-label="Find a bot"></div>
 <script src="vendor/pixi.min.js"></script>
+<script src="js/power.js"></script>
 <script src="js/ops.js"></script>
 <script src="js/game.js"></script>
+<script src="js/boot.js"></script>
 </body>
 </html>

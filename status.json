@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10 11:20 ET",
+ "updated": "2026-12-10 11:25 ET",
  "note": "Public view. Working means a job is open right now. If no job is visible, the bot is asleep.",
  "bots": [
   {
@@ -7,65 +7,65 @@
    "name": "Juno",
    "state": "working",
    "task": "Working on a job",
-   "updated": "2026-12-10T14:47:37Z"
+   "updated": "2026-12-10T16:25:41Z"
   },
   {
    "id": "quest",
    "name": "Quest",
    "state": "sleeping",
    "task": "",
-   "updated": "2026-12-10T16:20:51Z"
+   "updated": "2026-12-10T16:25:55Z"
   },
   {
    "id": "lumi",
    "name": "Lumi",
    "state": "sleeping",
    "task": "",
-   "updated": "2026-12-10T16:20:51Z"
+   "updated": "2026-12-10T16:25:55Z"
   },
   {
    "id": "emi",
    "name": "Emi",
    "state": "sleeping",
    "task": "",
-   "updated": "2026-12-10T16:20:51Z"
+   "updated": "2026-12-10T16:25:55Z"
   },
   {
    "id": "axel",
    "name": "Axel",
    "state": "sleeping",
    "task": "",
-   "updated": "2026-12-10T16:20:51Z"
+   "updated": "2026-12-10T16:25:55Z"
   },
   {
    "id": "copi",
    "name": "Copi",
    "state": "sleeping",
    "task": "",
-   "updated": "2026-12-10T16:20:51Z"
+   "updated": "2026-12-10T16:25:55Z"
   },
   {
    "id": "plata",
    "name": "Plata",
    "state": "sleeping",
    "task": "",
-   "updated": "2026-12-10T16:20:51Z"
+   "updated": "2026-12-10T16:25:55Z"
   },
   {
    "id": "pierce",
    "name": "Pierce",
    "state": "sleeping",
    "task": "",
-   "updated": "2026-12-10T16:20:51Z"
+   "updated": "2026-12-10T16:25:55Z"
   },
   {
    "id": "holt",
    "name": "Holt",
    "state": "sleeping",
    "task": "",
-   "updated": "2026-12-10T16:20:51Z"
+   "updated": "2026-12-10T16:25:55Z"
   }
  ],
- "synced": "2026-12-10T16:20:52Z",
- "checked": "2026-12-10T16:20:52Z"
+ "synced": "2026-12-10T16:25:55Z",
+ "checked": "2026-12-10T16:25:55Z"
 }

@@ -2,6 +2,13 @@
  "started": "2026-12-06T19:28:04Z",
  "events": [
   {
+   "t": "2026-12-11T06:06:00Z",
+   "id": "juno",
+   "name": "Juno",
+   "from": "working",
+   "to": "sleeping"
+  },
+  {
    "t": "2026-12-11T06:01:00Z",
    "id": "quest",
    "name": "Quest",
@@ -259,6 +266,12 @@
  ],
  "done": [
   {
+   "t": "2026-12-11T06:06:00Z",
+   "id": "juno",
+   "name": "Juno",
+   "task": "Working on a job"
+  },
+  {
    "t": "2026-12-11T06:01:00Z",
    "id": "quest",
    "name": "Quest",
@@ -356,5 +369,5 @@
   }
  ],
  "note": "Public activity log from the sanitized status feed: state changes and completed tasks (first names, short job titles only).",
- "generated": "2026-12-11T06:01:42Z"
+ "generated": "2026-12-11T06:06:45Z"
 }
